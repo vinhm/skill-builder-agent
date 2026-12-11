@@ -1,0 +1,29 @@
+{
+  "design": {
+    "allowScriptGeneration": false
+  },
+  "skillCreator": {
+    "allowScripts": false
+  },
+  "eval": {
+    "positiveCases": 12,
+    "negativeCases": 12,
+    "qualityCases": 8,
+    "holdoutRatio": 0.7,
+    "repeats": 1,
+    "concurrency": 2,
+    "seed": 42
+  },
+  "budget": {
+    "maxAgentCalls": 100,
+    "maxCostUsd": null,
+    "maxTokens": null,
+    "maxMinutes": 30
+  },
+  "mcp": {
+    "allowedReadTools": {}
+  },
+  "github": {
+    "apiUrl": "https://api.github.com"
+  }
+}

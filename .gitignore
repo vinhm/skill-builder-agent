@@ -1,0 +1,6 @@
+node_modules/
+dist/
+coverage/
+.skillbuilder/
+*.tsbuildinfo
+.cc-sdd-tmp/
