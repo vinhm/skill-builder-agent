@@ -1,0 +1,12 @@
+{
+  "integrationStrategy": "rebase",
+  "featureBranch": "feature/{feature}",
+  "protectedBranches": [
+    "main",
+    "master",
+    "production",
+    "prod",
+    "staging"
+  ],
+  "autoCommit": true
+}

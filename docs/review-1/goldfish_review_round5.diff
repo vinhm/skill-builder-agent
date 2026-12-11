@@ -1,0 +1,240 @@
+--- docs/designs/skill-builder-agent.md	2026-12-11 15:04:02.068104239 +0700
++++ docs/designs/skill-builder-agent.round5-proposed.md	2026-12-11 15:40:26.289508685 +0700
+@@ -8,9 +8,9 @@
+ 
+ ## Overview
+ 
+-**SkillBuilderAgent** là một hệ thống Agent + CLI xây dựng bằng TypeScript (100% Node.js runtime ở V1), đóng vai trò lớp điều phối (orchestrator) mỏng kết hợp các công cụ open-source theo chuẩn mở **Agent Skills** (`agentskills.io`: thư mục gồm `SKILL.md`, `scripts/`, `references/`, `assets/`).
++**SkillBuilderAgent** là một hệ thống Agent + CLI xây dựng bằng TypeScript (lõi chạy trên Node.js, không cần Python; cần thêm `claude` CLI, `gh` CLI, và Python nếu muốn `skill-creator` chạy script), đóng vai trò lớp điều phối (orchestrator) mỏng — lõi không chứa client API hay luồng đăng nhập OAuth của các hệ thống nguồn — kết hợp các công cụ open-source theo chuẩn mở **Agent Skills** (`agentskills.io`: thư mục gồm `SKILL.md`, `scripts/`, `references/`, `assets/`).
+ 
+-Hệ thống tự động hóa toàn bộ vòng đời xây dựng, kiểm thử định lượng, tối ưu và phân phối Agent Skill cho **Claude Code** qua 7 giai đoạn có checkpoint, cộng các lệnh quản lý kho skill (`publish`, `list`, `inspect`, `dashboard`, `rollback`). GitHub Copilot để sau V1 (NG8):
++Hệ thống tự động hóa các bước xây dựng, kiểm thử định lượng, tối ưu và phân phối Agent Skill cho **Claude Code** qua 7 giai đoạn có checkpoint, cộng các lệnh quản lý kho skill (`publish`, `list`, `inspect`, `dashboard`, `rollback`). GitHub Copilot để sau V1 (NG8):
+ 
+ `ingest → analyze → design → test-gen → eval → optimize → package` → lệnh `publish` (mở Pull Request lên kho skill)
+ 
+@@ -19,22 +19,20 @@
+ 
+ ## The Problem
+ 
+-Các tổ chức phần mềm lưu giữ quy trình làm việc (SOP), tiêu chuẩn code, hướng dẫn nghiệp vụ và tri thức xử lý lỗi phân tán ở nhiều nguồn: tài liệu Confluence, Notion, Backlog, GitHub Issues, file PDF/Word, và mã nguồn nội bộ. Khi muốn chuyển đổi tri thức này thành Agent Skill để Claude Code hoặc GitHub Copilot thực thi lặp lại với độ chính xác cao, các nhóm kỹ thuật gặp 5 nút thắt thực tế:
++Các tổ chức phần mềm lưu giữ quy trình làm việc (SOP), tiêu chuẩn code, hướng dẫn nghiệp vụ và tri thức xử lý lỗi phân tán ở nhiều nguồn: tài liệu Confluence, Notion, Backlog (công cụ quản lý dự án của Nulab), GitHub Issues, file PDF/Word, và mã nguồn nội bộ. Khi muốn chuyển đổi tri thức này thành Agent Skill để Claude Code hoặc GitHub Copilot thực thi lặp lại với độ chính xác cao, các nhóm kỹ thuật gặp 5 nút thắt:
+ 
+-1.  **Tạo skill thủ công tốn thời gian và không đồng nhất cấu trúc:** Người viết tự soạn `SKILL.md` theo cảm tính, dễ nhồi toàn bộ tài liệu vào một file duy nhất thay vì tách `references/` theo cơ chế nạp dần (progressive disclosure) của chuẩn `agentskills.io`, gây phình context window và giảm chất lượng phản hồi của model.
+-2.  **Không có thước đo định lượng trước khi phát hành:** Hầu hết skill được đưa vào sử dụng dựa trên kiểm tra cảm tính vài prompt mẫu. Đội ngũ không đo được hai chỉ số cốt lõi: (a) **độ chính xác khi kích hoạt (trigger precision/recall)** — skill có bật đúng lúc cần và im lặng ở các prompt gần giống nhưng sai ngữ cảnh hay không, và (b) **mức cải thiện đầu ra so với baseline không dùng skill**, bao gồm cả việc chạy unit/integration test trên code do agent sinh ra.
+-3.  **Tối ưu lặp lại thủ công dễ rơi vào vòng lặp vô hạn hoặc overfit:** Việc tự sửa `SKILL.md` theo cảm tính tốn nhiều công sức; ngược lại, để AI tự sinh test rồi tự sửa skill không kiểm soát sẽ dẫn đến gian lận điểm số (nhồi từ khóa vào `description`), đốt chi phí token trên CI, hoặc gây mất an toàn khi chạy `scripts/` do AI sinh trực tiếp trên máy host.
++1.  **Tạo skill thủ công tốn thời gian và không đồng nhất cấu trúc:** Người viết tự soạn `SKILL.md` theo thói quen riêng, dễ nhồi toàn bộ tài liệu vào một file duy nhất thay vì tách `references/` theo cơ chế nạp dần (progressive disclosure) của chuẩn `agentskills.io`, gây phình context window và có thể làm giảm chất lượng phản hồi của model.
++2.  **Không có thước đo định lượng trước khi phát hành:** Ở nhiều nhóm, skill được đưa vào sử dụng sau khi chỉ thử vài prompt mẫu, không có bộ test. Đội ngũ không đo được hai chỉ số cốt lõi: (a) **độ chính xác khi kích hoạt (trigger precision/recall)** — skill có bật đúng lúc cần và im lặng ở các prompt gần giống nhưng sai ngữ cảnh hay không, và (b) **mức cải thiện đầu ra so với baseline không dùng skill**, bao gồm cả việc chạy unit/integration test trên code do agent sinh ra.
++3.  **Tối ưu lặp lại thủ công dễ rơi vào vòng lặp vô hạn hoặc overfit:** Việc tự sửa `SKILL.md` khi không có số đo tốn nhiều công sức; ngược lại, để AI tự sinh test rồi tự sửa skill không kiểm soát có thể dẫn đến gian lận điểm số (nhồi từ khóa vào `description`), tốn chi phí token, hoặc gây mất an toàn khi chạy `scripts/` do AI sinh trực tiếp trên máy host.
+ 4.  **Lệch chuẩn đóng gói và môi trường giữa local và CI:** Claude Code (`.claude/skills/`) và GitHub Copilot (`.github/skills/`) có điểm khác biệt về trường mở rộng trong frontmatter và cách gọi CLI headless. Ngoài ra, chạy kiểm thử trên máy dev bị nhiễm cấu hình toàn cục (`~/.claude`, `~/.copilot`), trong khi GitHub Actions không thể dùng đăng nhập OAuth tương tác.
+ 5.  **Thiếu công cụ quản trị tập trung trên kho GitHub doanh nghiệp:** Khi số lượng skill tăng lên trong các private repo / GitHub Enterprise Server (GHES), đội ngũ thiếu bảng điều khiển CLI để tra cứu trạng thái, lịch sử điểm eval, phiên bản phát hành và rollback khi một skill mới gây thoái lui chất lượng.
+ 
+-**Giải pháp đề xuất:** Xây dựng `SkillBuilderAgent` như một Headless TypeScript Core + CLI đóng gói quy trình phân tích tài liệu (file local, và nguồn GitHub, Backlog, Notion, Confluence đọc qua các MCP server mà Claude Code của người dùng đã cấu hình sẵn), soạn và sửa skill bằng `skill-creator` của Anthropic (qua Claude Code), thiết kế cấu trúc skill trực quan, kiểm thử thống nhất trên `promptfoo` với cơ chế bảo vệ chống overfit và bước xác nhận tác động trước khi agent chạy trên máy local, đóng gói skill cho Claude Code (`.claude/skills/`), và quản lý phát hành trên GitHub/GHES qua Pull Request, kèm tra cứu, dashboard và rollback.
+-
+ ## Goals
+ 
+-*   **G1 — Tự động hóa 7 giai đoạn với lõi 100% TypeScript:** Mọi giai đoạn từ `ingest` đến `package`, cùng lệnh `publish`, chạy trên Node.js/TypeScript; lõi không yêu cầu Python runtime (Python chỉ cần nếu muốn `skill-creator` chạy các script của nó, xem mục 4); mỗi giai đoạn đọc/ghi artifact có `schema_version` và hỗ trợ chạy tiếp bằng `skillbuilder resume <run-id>` (mục 2).
++*   **G1 — Tự động hóa 7 giai đoạn với lõi TypeScript:** Mọi giai đoạn từ `ingest` đến `package`, cùng lệnh `publish`, chạy trên Node.js/TypeScript; lõi không yêu cầu Python runtime (Python chỉ cần nếu muốn `skill-creator` chạy các script của nó, xem mục 4); mỗi giai đoạn đọc/ghi artifact có `schema_version` và hỗ trợ chạy tiếp bằng `skillbuilder resume <run-id>` (mục 2).
+ *   **G2 — Nạp tri thức từ file local và qua MCP của Claude Code:** Đọc trực tiếp nguồn local (`Markdown`, `codebase`, `DOCX`, `text PDF`) bằng thư viện TypeScript. Với GitHub, Backlog, Notion, Confluence, SkillBuilder nhờ Claude Code đọc qua các MCP server mà người dùng đã cấu hình và đăng nhập sẵn, rồi lấy nội dung từ kết quả gọi tool; lõi không chứa MCP client hay luồng OAuth.
+-*   **G3 — Thiết kế trực quan theo chuẩn `agentskills.io`:** Xuất tài liệu kiến trúc skill (`SKILL_DESIGN.md` kèm sơ đồ Mermaid, bảng mô tả vai trò và thời điểm nạp progressive disclosure của từng file `SKILL.md` / `references/` / `scripts/` / `assets/`). Bước soạn skill nhờ Claude Code dùng skill `skill-creator` của Anthropic, thay vì tự viết prompt soạn skill; `skill-creator` tự quyết định skill có cần `scripts/` hay không (tắt được bằng `--no-scripts`).
+-*   **G4 — Kiểm thử thống nhất & vòng lặp tối ưu an toàn:** Chuẩn hóa bộ đánh giá trên `promptfoo` đo cả trigger precision/recall (kèm negative trigger) và chất lượng đầu ra so với baseline (có cache). Vòng lặp tối ưu mặc định có circuit breaker (`maxIterations: 5`, dừng khi điểm đi ngang 2 vòng, tách tập *Holdout* chống overfit, hỗ trợ cấu hình mở rộng qua file config) và hỗ trợ điểm dừng duyệt/nộp bộ test thật (HITL) dựa trên file.
++*   **G3 — Thiết kế trực quan theo chuẩn `agentskills.io`:** Sinh `SKILL_DESIGN.md` (sơ đồ Mermaid, bảng vai trò và thời điểm nạp của từng file `SKILL.md` / `references/` / `scripts/` / `assets/`) tự động từ thư mục skill cuối cùng, bằng code chứ không bằng LLM, nên luôn khớp với skill được phát hành. Bước soạn skill nhờ Claude Code dùng skill `skill-creator` của Anthropic, thay vì tự viết prompt soạn skill; `skill-creator` tự quyết định skill có cần `scripts/` hay không (tắt được bằng `--no-scripts`).
++*   **G4 — Đo chất lượng skill & vòng lặp tối ưu có giới hạn:** Chuẩn hóa bộ đánh giá trên `promptfoo` đo cả trigger precision/recall (kèm negative trigger) và chất lượng đầu ra so với baseline (có cache). Vòng lặp tối ưu có điều kiện dừng (`maxIterations` mặc định 5, dừng khi đi ngang, trần ngân sách) và tập *Holdout* chỉ chấm một lần ở cuối; có điểm dừng để người thật duyệt và nộp bộ test (HITL — human-in-the-loop) dựa trên file.
+ *   **G5 — Chạy kiểm thử bằng CLI thật trên máy local, có xác nhận trước:** Eval chạy chính `claude` CLI trên máy dev, dùng phiên đăng nhập sẵn có của người dùng; mỗi test case chạy trong một thư mục làm việc tạm chỉ chứa skill đang kiểm thử. Trước mỗi lần chạy, CLI in bảng tác động (tool agent được dùng, các file `scripts/` có thể bị chạy, thư mục làm việc, số lượt gọi agent và chi phí ước tính) và chỉ chạy khi người dùng xác nhận. V1 không chạy trên CI (xem NG7).
+ *   **G6 — Đóng gói cho Claude Code & Quản trị kho skill trên GitHub doanh nghiệp:** Xuất thư mục skill theo chuẩn `agentskills.io` vào `.claude/skills/<name>/`. Phát hành lên GitHub/GHES private repo qua Pull Request, kèm `skill.manifest.json` (SemVer, checksum, tóm tắt eval, lịch sử phiên bản); cung cấp `list`, `inspect`, `status --json`, `doctor`, `rollback <skill>@<version>` và TUI dashboard khi có TTY.
+ 
+@@ -57,7 +55,7 @@
+ 
+ ## Open Questions
+ 
+-*   *(Đã giải quyết OQ1 cùng tác giả: chọn Single TypeScript Package với subpath exports. OQ2 được thay bằng cách nhờ Claude Code đọc nguồn qua MCP sẵn có — xem mục 3.)*
++*   *(Đã chốt: OQ1 — tổ chức mã nguồn: Single TypeScript Package với subpath exports (Alternative E). OQ2 — cách lấy nguồn từ hệ thống ngoài: nhờ Claude Code đọc qua các MCP server sẵn có (mục 3).)*
+ *   **OQ3 — Ngưỡng điểm chấp nhận mặc định cho từng loại dự án:** Tỷ trọng mặc định trong công thức chấm điểm (`triggerF1`, `qualityWinRate`, `passThreshold`) được thiết kế cấu hình linh hoạt trong `skillbuilder.config.json`; cần hiệu chỉnh ngưỡng pass mặc định sau 5–10 skill thử nghiệm đầu tiên trên repo thực tế của team.
+ *   **OQ4 — Tắt skill và cấu hình cấp user khi eval:** V1 giữ nguyên `HOME` để CLI dùng phiên đăng nhập sẵn có, nên CLI vẫn có thể nạp skill, `CLAUDE.md` và MCP cấp user, làm lệch số đo trigger. Cần xác minh tùy chọn tắt các nguồn này của `claude`. Nếu không có, chọn giữa: (a) cảnh báo và chấp nhận sai lệch; (b) đổi `HOME` và đưa token qua biến môi trường.
+ *   **OQ5 — Có bắt buộc test do người viết hoặc duyệt trước khi `publish` không?** Hiện kết quả chỉ được gắn nhãn `onlyGeneratedTests` trong báo cáo và manifest, chưa chặn phát hành.
+@@ -66,13 +64,13 @@
+ 
+ ### CUJ 1: Dev/BrSE tạo và tối ưu Skill mới trên máy local từ tài liệu đa nguồn
+ 
+-*   **Given:** Máy dev đã cài Node.js; `claude` CLI đã đăng nhập và đã cấu hình MCP server cho Notion hoặc Backlog; `gh` CLI đã đăng nhập. Thư mục dự án có file cấu hình `skillbuilder.config.json`.
++*   **Given:** Máy dev đã cài Node.js; `claude` CLI đã đăng nhập và đã cấu hình MCP server cho Notion hoặc Backlog; `gh` CLI đã đăng nhập. Thư mục dự án có thể có file `skillbuilder.config.json`; không có thì dùng giá trị mặc định (bảng cấu hình ở mục #2 của Detailed Implementation Plan).
+ *   **When:** Người dùng chạy `skillbuilder doctor` để xác minh môi trường, sau đó chạy `skillbuilder build --source ./docs/sop.docx --source mcp:notion:https://www.notion.so/<page-id>`.
+ *   **Then:**
+-    1.  Hệ thống chạy lần lượt `ingest → analyze → design`, tạo thư mục skill chuẩn `agentskills.io` kèm `SKILL_DESIGN.md` (sơ đồ Mermaid + bảng thời điểm nạp `references/`).
++    1.  Hệ thống chạy lần lượt `ingest → analyze → design`, nhờ `skill-creator` soạn thư mục skill chuẩn `agentskills.io`.
+     2.  Hệ thống sinh `eval.suite.yaml` (chia tập Optimization và Holdout), in bảng tác động và chờ người dùng xác nhận, rồi chạy `eval` bằng CLI thật trong thư mục làm việc tạm (tự động cache baseline `no-skill`).
+     3.  Nếu điểm tập `optimization` chưa đạt ngưỡng, vòng lặp `optimize` nhờ `skill-creator` sửa `SKILL.md` và `references/` tối đa 5 vòng (dừng sớm nếu đi ngang), rồi chấm tập `holdout` một lần trên vòng tốt nhất; diff và trace JSONL được lưu vào `.skillbuilder/runs/<run-id>/`.
+-    4.  Khi đạt chuẩn, hệ thống đóng gói thư mục skill vào `.claude/skills/<name>/`, kèm báo cáo điểm số và mã thoát `0`.
++    4.  Khi đạt chuẩn, hệ thống đóng gói thư mục skill vào `.claude/skills/<name>/`, sinh `SKILL_DESIGN.md` từ thư mục đó, kèm báo cáo điểm số và mã thoát `0`.
+ 
+ ### CUJ 2: QC/Dev kiểm soát chống overfit bằng quy trình Human-in-the-Loop (HITL) cho bài toán phức tạp
+ 
+@@ -210,12 +208,12 @@
+ 
+ ### 4. Thiết kế Skill trực quan & Cơ chế Progressive Disclosure
+ 
+-Bước `design` sinh ra thư mục skill chuẩn `agentskills.io` đồng thời xuất tài liệu `SKILL_DESIGN.md` phục vụ review kỹ thuật:
++Bước `design` sinh ra thư mục skill chuẩn `agentskills.io`. Bước `package` sinh `SKILL_DESIGN.md` từ thư mục skill cuối cùng (sau `optimize`), bằng code chứ không bằng LLM: đọc frontmatter, danh sách file, và các link từ `SKILL.md` tới `references/` và `scripts/`. File này nằm trong thư mục run và được chèn vào mô tả PR khi `publish`; nó không nằm trong thư mục skill phát hành, nên không bị lệch khi skill được sửa. Nội dung:
+ 
+ *   **Sơ đồ Mermaid & Bảng Progressive Disclosure:** Minh họa rõ 3 pha nạp ngữ cảnh của chuẩn Agent Skills:
+-    1.  *Phase 1 — Discovery (Startup):* Agent chỉ nạp YAML frontmatter (`name`, `description`) — giới hạn chặt số token để không làm nhiễu ngữ cảnh khi repo có hàng chục skill.
+-    2.  *Phase 2 — Activation:* Khi prompt khớp `description`, agent đọc phần thân `SKILL.md` (giới hạn mềm ≤ 500 dòng; đẩy tài liệu chi tiết sang `references/`).
+-    3.  *Phase 3 — Execution (On-demand):* Agent chỉ đọc từng file cụ thể trong `references/` hoặc thực thi script trong `scripts/` khi nhánh quy trình tương ứng được kích hoạt.
++    1.  *Phase 1 — Discovery (Startup):* Agent chỉ nạp YAML frontmatter (`name`, `description`) — chỉ tốn ít token, nên không làm nhiễu ngữ cảnh khi repo có hàng chục skill.
++    2.  *Phase 2 — Activation:* Khi prompt khớp `description`, agent đọc phần thân `SKILL.md` (giới hạn mềm ≤ 500 dòng — cần xác minh nguồn khuyến nghị; `agentskills-validator` cảnh báo khi vượt; tài liệu chi tiết đặt ở `references/`).
++    3.  *Phase 3 — Execution (On-demand):* Agent có thể chỉ đọc những file cần thiết trong `references/` hoặc thực thi script trong `scripts/` khi nhánh quy trình tương ứng được kích hoạt.
+ *   **Skill có `scripts/` hay không:** Do `skill-creator` quyết định khi soạn. Người dùng tắt việc sinh `scripts/` bằng `--no-scripts` (`design.allowScriptGeneration`). Mọi file `scripts/` đều hiện trong bảng tác động trước khi chạy.
+ *   **Soạn skill bằng `skill-creator` (`SkillCreatorAuthor`):**
+     *   `skill-creator` là skill có sẵn của Anthropic (repo `anthropics/skills`), cài vào Claude Code dưới dạng plugin. Nó gồm hướng dẫn soạn skill và các script Python.
+@@ -246,7 +244,7 @@
+         *   *Đạt* khi `Score ≥ passThreshold` **và** `QualityWinRate ≥ 0.5`, tính trên tập `holdout` ở lần chạy cuối. `passThreshold` tạm đặt `0.70`, hiệu chỉnh theo OQ3.
+         *   Mỗi case chạy `eval.repeats` lần (mặc định `1`); kích hoạt tính theo đa số. Giá trị mặc định được chốt lại sau Phase 0, khi đã đo được độ dao động giữa các lần chạy.
+     *   *Vòng lặp và điều kiện dừng:* Vòng 0 chấm skill vừa soạn trên tập `optimization`. Nếu chưa đạt `passThreshold`, mỗi vòng gọi bộ sửa rồi chấm lại tập `optimization`. Dừng khi: điểm tập `optimization` đạt `passThreshold`; hết `maxIterations` (mặc định `5`); điểm tốt nhất không tăng thêm ít nhất `minDelta` (mặc định `0.02`) trong `plateauWindow` (mặc định `2`) vòng liên tiếp; hoặc chạm trần ngân sách (`budget`). Sau đó chọn vòng có điểm tập `optimization` cao nhất và chấm tập `holdout` **một lần** trên vòng đó để quyết định đạt hay không. Vòng lặp không đọc điểm `holdout`, nên tập này không bị dùng mòn qua các vòng. Kết quả theo bảng trạng thái ở mục 2.
+-    *   *Baseline Cache:* Kết quả chạy `no-skill` được cache theo khóa `(testCaseHash, modelId, harnessVersion)` để chỉ tính 1 lần duy nhất cho toàn bộ chuỗi vòng lặp tối ưu. `harnessVersion` là phiên bản `claude` CLI; `testCaseHash` là sha256 của `prompt`, `fixtures` và `rubric` của case.
++    *   *Baseline Cache:* Kết quả chạy `no-skill` được cache theo khóa `(testCaseHash, modelId, harnessVersion)` nên nhánh không skill chỉ chạy một lần cho cả vòng lặp tối ưu. `harnessVersion` là phiên bản `claude` CLI; `testCaseHash` là sha256 của `prompt`, `fixtures` và `rubric` của case.
+ *   **Dùng `promptfoo` cho phần nào:**
+     *   *`promptfoo` làm:* chạy ma trận case × provider với hai provider `claude-with-skill` và `claude-no-skill` (đều là custom provider bọc `ClaudeCliAdapter`); lặp lại theo `eval.repeats` và giới hạn song song theo `eval.concurrency`; chạy assertion; lưu kết quả thô của từng case.
+     *   *Assertion:* case `trigger-*` dùng assertion `javascript` đọc `TriggerTrace` trong metadata của output; case `quality` dùng assertion so sánh giữa hai provider để chọn câu trả lời tốt hơn (ví dụ `select-best` — cần xác minh), với prompt `judge-pairwise` và model `runner.judgeModel`.
+@@ -262,7 +260,7 @@
+     *   Dùng `@octokit/rest` với `baseUrl` cấu hình qua `GITHUB_API_URL` (GHES private repo), xác thực bằng `gh auth token` hoặc `GITHUB_TOKEN`.
+     *   Mỗi skill nằm ở `skills/<name>/` trong repo kho, kèm `skills/<name>/skill.manifest.json` gồm phiên bản hiện tại (SemVer), checksum, tóm tắt eval, và `history` (các phiên bản đã phát hành: phiên bản, ngày, điểm, đạt/không đạt, số PR). **Không có file chỉ mục chung**, nên PR phát hành các skill khác nhau không sửa chung file nào và không conflict với nhau.
+     *   `publish` tạo nhánh, ghi `skills/<name>/` (thư mục skill, cộng manifest đã thêm một dòng `history`), rồi mở Pull Request kèm tóm tắt `eval.report.json`. Không push thẳng vào nhánh chính. Phiên bản: bản đầu `0.1.0`; `publish --bump patch|minor|major` (mặc định `patch`) tăng từ phiên bản đang có trên nhánh chính.
+-    *   Repo kho nên có `CODEOWNERS` bắt buộc người duyệt cho `skills/*/scripts/**`; `doctor` cảnh báo nếu chưa có. Mô tả PR của `publish` liệt kê các file `scripts/` và các nguồn đã dùng (provenance), để người duyệt biết mã và nội dung đến từ đâu.
++    *   Repo kho nên có `CODEOWNERS` bắt buộc người duyệt cho `skills/*/scripts/**`; `doctor` cảnh báo nếu chưa có. Mô tả PR của `publish` liệt kê các file `scripts/`, các nguồn đã dùng (provenance), và chèn `SKILL_DESIGN.md`, để người duyệt thấy cấu trúc skill và biết mã, nội dung đến từ đâu.
+     *   `rollback <skill>@<version>` đọc lịch sử commit của `skills/<name>/skill.manifest.json` trên nhánh chính, tìm commit có manifest mang phiên bản cần quay về, lấy lại nội dung `skills/<name>/` tại commit đó, rồi mở PR phát hành nội dung này thành một phiên bản patch mới, ghi vào `history` là "rollback về <version>". PR rollback không chạy lại eval (V1 không có CI); mô tả PR kèm tóm tắt eval cũ lấy từ `history`.
+     *   V1 không tự tạo Git tag. Nếu `gh skill install` cần tag (cần xác minh), người merge tạo tag theo mẫu `<skill>/v<version>`.
+ *   **Tra cứu và cache:** `list`, `inspect` và `dashboard` dựng chỉ mục ngay trên máy người dùng. Bước 1: lấy SHA đầu nhánh chính (1 lời gọi); nếu trùng SHA lưu trong `.skillbuilder/registry-cache.json` thì dùng cache. Bước 2: nếu khác, lấy cây thư mục của commit đó (1 lời gọi) và chỉ tải lại những `skill.manifest.json` có blob SHA đã đổi. Khi kho không đổi, mỗi lần tra cứu tốn 1 lời gọi API.
+@@ -290,7 +288,7 @@
+     *   Mỗi lần chạy lưu đầy đủ `manifest.json`, `trigger-trace.json`, `skill.diff`, `metrics.json` (token, chi phí, độ trễ, điểm từng vòng).
+     *   Mã thoát cố định theo bảng trạng thái ở mục 2: `0` đạt; `1` không đạt; `2` dừng vì cấu hình, xác thực, preflight, hoặc người dùng không xác nhận; `3` chạm trần chi phí, token hoặc thời gian; `4` dừng chờ người duyệt bộ test.
+ *   **Rollout, Backward Compatibility & Rollback:**
+-    *   Mọi artifact và manifest đều có `schema_version` để nâng cấp an toàn từ V1 lên V2.
++    *   Mọi artifact và manifest có `schema_version`, để phiên bản sau nhận biết được định dạng cũ. Quy tắc chuyển đổi được viết khi định dạng thay đổi lần đầu.
+     *   Lệnh `skillbuilder rollback <skill>@<version>` mở PR phát hành lại nội dung của phiên bản cũ thành một phiên bản mới (mục 6).
+ 
+ ## Risks & Mitigations
+@@ -317,19 +315,19 @@
+ ### Alternative A: Dùng trực tiếp `anthropics/skills` (`skill-creator`) làm lõi thực thi
+ 
+ *   **Pros:** Tận dụng ngay bộ script có sẵn (`run_eval.py`, `run_loop.py`, `improve_description.py`, `grader`/`comparator`/`analyzer`) do Anthropic phát hành, giảm công sức viết lại vòng lặp tối ưu.
+-*   **Cons:** Viết bằng Python và gắn cứng với `claude` CLI (không hỗ trợ GitHub Copilot CLI); ép mọi máy dev Windows/macOS và CI runner phải quản lý song song hai môi trường Node.js + Python; khó đóng gói gọn dưới dạng một công cụ CLI TypeScript.
++*   **Cons:** Viết bằng Python và gắn cứng với `claude` CLI (không hỗ trợ GitHub Copilot CLI); nếu dùng làm lõi thì mọi máy dev phải cài cả Node.js và Python, và không đóng gói được thành một CLI TypeScript duy nhất.
+ *   **Reason for Rejection:** Không dùng `skill-creator` làm *toàn bộ* lõi, nhưng V1 dùng nó cho phần soạn skill và bộ sửa (mục 4, mục 5). Không dùng nó làm lõi eval vì SkillBuilder cần một cổng chấm duy nhất có tập holdout, duyệt bộ test (HITL), xác nhận tác động và baseline cache, nên vẫn chấm bằng `promptfoo`. Bộ chấm so cặp dùng lại nội dung prompt `grader`/`comparator` của `skill-creator`. Phase 0 so sánh skill do `skill-creator` soạn với skill viết tay.
+ 
+ ### Alternative B: Dùng Microsoft `markitdown` (Python) làm bộ parse tài liệu mặc định
+ 
+ *   **Pros:** Hỗ trợ nhiều định dạng tài liệu (PDF, DOCX, PPTX, XLSX, HTML) qua một lệnh CLI thống nhất.
+-*   **Cons:** Kéo theo phụ thuộc cứng Python runtime (`pip`/`uv`) cho toàn bộ Dev/QC/BrSE và CI; chất lượng trích xuất PDF nhiều cột hoặc bảng phức tạp qua `pdfminer` vẫn hạn chế.
+-*   **Reason for Rejection:** Ưu tiên các thư viện thuần TypeScript (`mammoth` + `turndown` cho DOCX, `unpdf` cho text PDF) để V1 chạy 100% trên Node.js; giữ `markitdown`/`docling` ở dạng adapter mở rộng tùy chọn ngoài lõi cho các PDF scan.
++*   **Cons:** Kéo theo phụ thuộc cứng Python runtime (`pip`/`uv`) cho toàn bộ Dev/QC/BrSE và CI; PDF nhiều cột hoặc bảng phức tạp vẫn khó trích xuất (V1 dùng `unpdf` cũng vậy, nên đây không phải điểm khác biệt).
++*   **Reason for Rejection:** Ưu tiên các thư viện thuần TypeScript (`mammoth` + `turndown` cho DOCX, `unpdf` cho text PDF) để lõi V1 không cần Python. PDF scan không được hỗ trợ ở V1 (NG5); `markitdown`/`docling` có thể là adapter OCR tùy chọn sau này.
+ 
+-### Alternative C: Tự xây các connector doanh nghiệp (Confluence, Backlog, Notion, Chat) trong lõi V1
++### Alternative C: Tự xây các connector doanh nghiệp (Confluence, Backlog, Notion, Slack/Teams) trong lõi V1
+ 
+ *   **Pros:** Chủ động kiểm soát toàn bộ luồng gọi API, phân trang và định dạng dữ liệu ngay trong một codebase.
+-*   **Cons:** Chiếm phần lớn công sức kỹ thuật để bảo trì OAuth, SSO, phiên bản API khác nhau (Confluence Cloud vs. Server/DC, Backlog, Notion) và mâu thuẫn trực tiếp với mục tiêu "orchestrator mỏng".
++*   **Cons:** Theo ước tính trong brief, chiếm hơn 70% công sức kỹ thuật để bảo trì OAuth, SSO, phiên bản API khác nhau (Confluence Cloud vs. Server/DC, Backlog, Notion) và mâu thuẫn trực tiếp với mục tiêu "orchestrator mỏng".
+ *   **Reason for Rejection:** Nguồn ngoài đi qua MCP server mà Claude Code của người dùng đã cấu hình (`AgentMcpSource`, mục 3), nên lõi không phải bảo trì SDK hay OAuth doanh nghiệp.
+ 
+ ### Alternative D: Dùng `openskills` làm tầng vận chuyển Git
+@@ -352,8 +350,8 @@
+ 
+ ### Alternative F: Chỉ đọc file cấu hình MCP riêng (`.skillbuilder/mcp.json`) thay vì tự động quét host local
+ 
+-*   **Pros:** Hành vi cấu hình tường minh 100%, không phụ thuộc đường dẫn cấu hình của Claude Code hay VS Code/Copilot.
+-*   **Cons:** Bắt buộc mọi dev đã cấu hình sẵn MCP cho GitHub/Backlog/Notion/Confluence trong IDE hoặc Claude phải khai báo lặp lại cấu hình một lần nữa.
++*   **Pros:** Hành vi cấu hình tường minh, không phụ thuộc đường dẫn cấu hình của Claude Code hay VS Code/Copilot.
++*   **Cons:** Bắt buộc mọi dev đã cấu hình sẵn MCP cho GitHub/Backlog/Notion/Confluence trong IDE hoặc Claude phải khai báo lại cấu hình.
+ *   **Reason for Rejection:** Không dùng file cấu hình MCP riêng, cũng không tự quét file cấu hình của các host: SkillBuilder nhờ Claude Code dùng chính cấu hình MCP của nó (mục 3). Cách này tránh rủi ro tự khởi chạy lệnh từ `./.mcp.json` của repo lạ mà review đã chỉ ra.
+ 
+ ### Alternative G: Chạy mã do AI sinh trong Docker sandbox ngay từ V1
+@@ -376,18 +374,20 @@
+ 
+ --------------------------------------------------------------------------------
+ 
+-### Additional Resources
++## Additional Resources
+ 
+-*   Anthropic Engineering — [Equipping agents for the real world with Agent Skills](https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills)
++*   Anthropic — [Equipping agents for the real world with Agent Skills](https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills)
+ *   Agent Skills Open Standard — [`agentskills/agentskills`](https://github.com/agentskills/agentskills)
+ *   Anthropic Reference Skills & `skill-creator` — [`anthropics/skills`](https://github.com/anthropics/skills)
+ *   Evaluation Harness — [`promptfoo/promptfoo`](https://github.com/promptfoo/promptfoo)
+-*   GitHub CLI Agent Skills (`gh skill`) — GitHub CLI ≥ v2.90 documentation
++*   GitHub CLI Agent Skills (`gh skill`) — GitHub CLI ≥ v2.90 (cần bổ sung link tài liệu chính thức)
++*   `openskills` — [`numman-ali/openskills`](https://github.com/numman-ali/openskills)
++*   `agent-skills-eval` — [`darkrishabh/agent-skills-eval`](https://github.com/darkrishabh/agent-skills-eval)
+ *   Ideation Brief — [concepts_brief.md](../../concepts_brief.md)
+ 
+-### Future Improvements
++## Future Improvements
+ 
+-*   **V2 Web UI & PR-based Approval Portal (PM / Comtor / Manager):** Bọc trực tiếp `skillbuilder/core` sau một ứng dụng web nhẹ để nhóm nghiệp vụ tải lên SOP, xem sơ đồ `SKILL_DESIGN.md`, duyệt bộ test HITL và theo dõi dashboard mà không cần dùng terminal.
++*   **V2 Web UI & PR-based Approval Portal (PM / Comtor / Manager):** Bọc trực tiếp `skillbuilder/core` sau một ứng dụng web để nhóm nghiệp vụ tải lên SOP, xem sơ đồ `SKILL_DESIGN.md`, duyệt bộ test HITL và theo dõi dashboard mà không cần dùng terminal.
+ *   **Adapter OCR / Complex PDF tùy chọn:** Bổ sung adapter ngoài cho `docling` hoặc dịch vụ OCR để xử lý các tài liệu SOP dạng PDF scan hoặc bảng biểu nhiều cột.
+ *   **OpenTelemetry Export & Cross-Repo Analytics:** Xuất metric độ chính xác trigger và chi phí token định kỳ sang hệ thống observability nội bộ của doanh nghiệp để theo dõi hiệu quả sử dụng skill theo thời gian.
+ *   **Cổng eval trên CI (GitHub Actions / GHES):** Để sau V1. Khi thiết kế cần giải quyết các điểm review đã nêu: (1) CI chạy cùng harness với local (chính CLI hoặc Claude Agent SDK), không gọi API thẳng; (2) bộ test, kể cả holdout, phải được commit ở nơi CI đọc được, vì `.skillbuilder/` bị gitignore; (3) cấu hình cổng và bộ test cần CODEOWNERS để chính PR không hạ chuẩn được; (4) mã do AI sinh trên runner cần cách ly (xem Alternative G); (5) token cho CI phải mở được PR ở repo khác và kích hoạt được workflow.
+@@ -397,7 +397,7 @@
+ 
+ ## Detailed Implementation Plan
+ 
+-Dự án được khởi tạo tại thư mục gốc `e:\Workspaces\Workspaces\SkillBuilderAgent` dưới dạng **Single TypeScript Package** (Node.js ≥ 22, ESM, `tsup` build, `vitest` test runner, `eslint` kiểm soát ranh giới import). Các file cần tạo được liệt kê dưới đây theo thứ tự phụ thuộc từ cấu hình → lõi (`src/core/`) → adapter (`src/adapters/`) → giao diện CLI (`src/cli/`) → tài liệu & kiểm thử (`tests/`, `README.md`).
++Dự án được khởi tạo ở gốc repo `SkillBuilderAgent` — một repo git riêng, cùng cấp với thư mục `docs/` đang chứa tài liệu này — dưới dạng **Single TypeScript Package** (Node.js ≥ 22, ESM, `tsup` build, `vitest` test runner, `eslint` kiểm soát ranh giới import). Các file cần tạo được liệt kê dưới đây theo thứ tự phụ thuộc từ cấu hình → lõi (`src/core/`) → adapter (`src/adapters/`) → giao diện CLI (`src/cli/`) → tài liệu & kiểm thử (`tests/`, `README.md`).
+ 
+ ### Phase 0: Thử nghiệm với `claude` CLI thật (làm trước mọi file bên dưới)
+ 
+@@ -528,7 +528,7 @@
+ 
+ *   **Type / Scope:** Headless Pipeline State Machine & Checkpointer
+ *   **Proposed Changes:**
+-    *   `state-store.ts`: Quản lý cấu trúc `.skillbuilder/runs/<run-id>/`, đọc/ghi artifact có kiểm tra Zod, quản lý `baseline` cache tại `.skillbuilder/cache/baselines/<hash>.json` và lưu `skill.diff` qua từng vòng tối ưu.
++    *   `state-store.ts`: Tạo và đọc/ghi cấu trúc `.skillbuilder/runs/<run-id>/` (artifact được kiểm tra bằng Zod), giữ `baseline` cache tại `.skillbuilder/cache/baselines/<hash>.json` và lưu `skill.diff` qua từng vòng tối ưu.
+     *   `orchestrator.ts`: Điều phối tuần tự 7 bước (`ingest → analyze → design → test-gen → eval → optimize → package`; `publish` là lệnh riêng), phát sự kiện tiến trình có cấu trúc (`PipelineEventEmitter` cho cả CLI và V2 UI), hỗ trợ `resume(runId)` theo mục 2, dừng sạch tại checkpoint HITL, gọi `ImpactConfirmer` trước `eval`/`optimize`, và trả `RunResult { state, reason }`. Core không tự chọn mã thoát.
+ 
+ #### 7. `src/core/stages/ingest.ts`, `analyze.ts`, `design.ts`, `test-gen.ts` và các prompt (Create)
+@@ -537,7 +537,7 @@
+ *   **Proposed Changes:**
+     *   `src/core/stages/ingest.ts`: Nhận danh sách `--source` (đường dẫn file/thư mục, hoặc `mcp:<server>:<tham chiếu>`), gọi `SourceConnector` phù hợp, chạy `redactSecrets` rồi `budgetSources`, ghi `01-sources.bundle.json` (kèm `droppedItems`) và `01-sources/*.md`.
+     *   `src/core/stages/analyze.ts`: Nhận đầu vào là `NormalizedSourceBundle` (không gọi nguồn ngoài; chỉ gọi LLM qua `LlmProvider` được tiêm vào), trích xuất flows/rules/edge cases.
+-    *   `src/core/stages/design.ts`: Chuẩn bị thư mục tạm (nguồn đã chuẩn hóa, `02-analysis.ir.json`), gọi `SkillAuthor.draft` để `skill-creator` soạn thư mục skill chuẩn `agentskills.io` (`SKILL.md` giới hạn mềm ≤ 500 dòng, tách chi tiết sang `references/`, chỉ sinh `scripts/` khi `design.allowScriptGeneration` bật) và xuất `SKILL_DESIGN.md` chứa sơ đồ Mermaid + bảng progressive disclosure (Phase 1 Discovery, Phase 2 Activation, Phase 3 Execution).
++    *   `src/core/stages/design.ts`: Chuẩn bị thư mục tạm (nguồn đã chuẩn hóa, `02-analysis.ir.json`), gọi `SkillAuthor.draft` để `skill-creator` soạn thư mục skill chuẩn `agentskills.io` (`SKILL.md` giới hạn mềm ≤ 500 dòng, tách chi tiết sang `references/`, chỉ sinh `scripts/` khi `design.allowScriptGeneration` bật).
+     *   `src/core/stages/test-gen.ts`: Từ `AnalysisIR`, gọi `LlmProvider` (prompt `test-gen`) sinh `eval.positiveCases` case nên kích hoạt, `eval.negativeCases` case gần giống nhưng không nên kích hoạt, và `eval.qualityCases` bài kiểm tra chất lượng có `rubric`. Chia mỗi loại theo `eval.holdoutRatio` bằng `eval.seed` cố định; test do người dùng nộp luôn vào `holdout`. Ghi `04-eval.suite.yaml`.
+     *   `src/core/prompts/analyze.md`, `design.md`, `test-gen.md`, `optimize.md`, `judge-pairwise.md`, `mcp-fetch.md`: Prompt cho từng bước. `design.md` và `optimize.md` là lời dặn để Claude Code dùng `skill-creator` (soạn skill; sửa skill theo trace lỗi). `judge-pairwise.md` dùng lại nội dung prompt `grader`/`comparator` của `skill-creator` trong repo `anthropics/skills` (cần đọc mã nguồn để lấy nguyên văn và kiểm tra giấy phép).
+ 
+@@ -546,7 +546,7 @@
+ *   **Type / Scope:** Anti-Overfit Optimization Controller & Unified Scorer
+ *   **Proposed Changes:**
+     *   `src/core/stages/eval.ts`: Gọi `EvalEngine.runSuite`, ghi `iterations/iter-NN/eval.report.json`, `trigger-trace.json` và `transcripts/*.jsonl`.
+-    *   `src/core/stages/package.ts`: Chạy `agentskills-validator`, tính checksum, ghi `07-package.manifest.json` và chép thư mục skill ra `.claude/skills/<name>/` của dự án.
++    *   `src/core/stages/package.ts`: Chạy `agentskills-validator`, tính checksum, sinh `SKILL_DESIGN.md` vào thư mục run (bằng `skill-design-doc.ts`, theo mục 4), ghi `07-package.manifest.json`, và chép thư mục skill ra `.claude/skills/<name>/` của dự án.
+     *   `scorer.ts`: Tính `triggerF1`, `qualityWinRate`, `score` và `passed` theo công thức ở mục 5; bộ test thiếu case `trigger-positive` hoặc `trigger-negative` thì báo lỗi cấu hình (mã `2`).
+     *   `optimize.ts`: Chạy vòng lặp theo mục 5. Bộ sửa là `SkillAuthor.revise` (`skill-creator` qua Claude Code), chỉ nhận trace lỗi của tập `optimization`, được sửa `SKILL.md` và `references/`; thay đổi trong `scripts/` bị loại bỏ. Áp các điều kiện dừng, chọn vòng tốt nhất theo điểm tập `optimization`, chấm `holdout` một lần ở cuối, và ghi `optimize.history.json`. Khi kết quả là `FAILED`, ghi thêm `optimize-report.md` nhóm các case lỗi theo loại (kích hoạt nhầm, không kích hoạt, chất lượng thua baseline) để người dùng biết nên sửa bộ test hay sửa skill.
+ 
+@@ -583,10 +583,10 @@
+     *   `host-exec-guard.ts`: Hiện thực `ExecutionRuntime` chạy lệnh trên máy local trong thư mục tạm, với biến môi trường đã lọc và timeout. Tạo `ImpactSummary` (tool allowlist, file `scripts/`, thư mục làm việc, số lượt gọi agent, chi phí ước tính) cho bước xác nhận; không chạy lệnh nào khi chưa có xác nhận.
+     *   `promptfoo-adapter.ts`: Hiện thực `EvalEngine` theo mục 5 ("Dùng `promptfoo` cho phần nào"): chuyển `EvalSuite` sang cấu hình `promptfoo`, gọi API lập trình của nó (hàm cụ thể cần xác minh, ví dụ `evaluate()`), gắn `ClaudeCliAdapter` làm hai custom provider, chạy mỗi case ở hai nhánh có skill và không skill (nhánh không skill đọc/ghi baseline cache), chấm case `quality` bằng bộ chấm so cặp (prompt `judge-pairwise`, qua `LlmProvider`, thứ tự hai câu trả lời ngẫu nhiên), chạy `userTestCommand` nếu có, rồi chuẩn hóa về `EvalReport`.
+ 
+-#### 14. `src/core/package/agentskills-validator.ts` (Create)
++#### 14. `src/core/package/agentskills-validator.ts` & `src/core/package/skill-design-doc.ts` (Create)
+ 
+-*   **Type / Scope:** Skill Validator
+-*   **Proposed Changes:** Kiểm tra chuẩn `agentskills.io` (tên lowercase ≤ 64 ký tự, YAML frontmatter hợp lệ, cấu trúc thư mục, quét secret). Đặt trong `src/core/` vì không dùng thư viện hạ tầng; `package.ts` gọi trực tiếp.
++*   **Type / Scope:** Skill Validator & `SKILL_DESIGN.md` Generator
++*   **Proposed Changes:** Kiểm tra chuẩn `agentskills.io` (tên lowercase ≤ 64 ký tự, YAML frontmatter hợp lệ, cấu trúc thư mục, quét secret, cảnh báo khi thân `SKILL.md` dài hơn 500 dòng). `skill-design-doc.ts` sinh `SKILL_DESIGN.md` từ thư mục skill theo mục 4, chỉ bằng code (không gọi LLM). Cả hai đặt trong `src/core/` vì không dùng thư viện hạ tầng; `package.ts` gọi trực tiếp.
+ 
+ #### 15. `src/adapters/registry/github-registry.ts` & `src/adapters/index.ts` (Create)
+ 
+@@ -627,6 +627,7 @@
+     *   `tests/unit/host-exec-guard.test.ts`: Kiểm tra không chạy lệnh nào khi chưa xác nhận; dừng mã `2` khi không có TTY và không có `--yes`; bảng tác động liệt kê đủ tool và file `scripts/`; không có lượt chạy nào khi người dùng từ chối.
+     *   `tests/unit/agent-mcp-source.test.ts`: Dựng nội dung từ fixture `tests/fixtures/mcp-source/` (lấy từ kết quả tool, không từ câu trả lời của agent), ghi đúng provenance, báo lỗi khi không có kết quả tool.
+     *   `tests/unit/validator.test.ts`: Kiểm tra tên, frontmatter và cấu trúc thư mục.
++    *   `tests/unit/skill-design-doc.test.ts`: Sinh `SKILL_DESIGN.md` từ một thư mục skill mẫu; kiểm tra đúng cây file và đúng thời điểm nạp theo link trong `SKILL.md`.
+     *   `tests/unit/trigger-trace.test.ts`: Phân tích fixture JSONL từ Phase 0 theo quy tắc nhận biết kích hoạt; kết quả phải khớp nhãn thủ công.
+     *   `tests/unit/scorer.test.ts`: Kiểm tra `triggerF1`, `qualityWinRate`, điều kiện đạt, và lỗi mã `2` khi bộ test thiếu loại case.
+     *   `tests/unit/cli-llm-provider.test.ts`: Kiểm tra đầu ra sai schema được gửi lại tối đa 2 lần rồi báo lỗi mã `2`.
+@@ -646,4 +647,4 @@
+ 
+ <!-- Provenance: Indicates initial structural drafting via EGM. -->
+ 
+-*Drafted with EGM*
++*Soạn theo quy trình EGM (Elephant-Goldfish Model).*

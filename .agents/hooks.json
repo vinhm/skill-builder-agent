@@ -1,0 +1,16 @@
+{
+  "cc-sdd-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'node E:/Workspaces/Workspaces/cc-sdd-superagent/tools/cc-sdd/dist/cli.js harness hook pre-tool-use --host antigravity || exit 2'"
+          }
+        ]
+      }
+    ]
+  }
+}
