@@ -1,7 +1,17 @@
 ---
 depends_on: [requirements.md, research.md]
+id: registry-and-cli
+type: module-design
+title: "registry-and-cli — GitHub/GHES registry and CLI"
+status: draft
+parent: skillbuilder-architecture
+depends-on: [core-and-eval, build-and-mcp]
 ---
 # Tài liệu Thiết kế Kỹ thuật: `registry-and-cli`
+
+## Implementation status (import)
+
+> **Chưa hiện thực.** Chưa có `GitHubRegistryAdapter` hay lệnh CLI thật; `src/cli/index.ts` chỉ là stub in phiên bản.
 
 ## Overview
 **Purpose**: `registry-and-cli` hoàn thiện lớp tích hợp kho lưu trữ GitHub / GitHub Enterprise Server (`GitHubRegistryAdapter`) và giao diện dòng lệnh `skillbuilder` (đầy đủ 11 lệnh V1, bảng mã thoát chuẩn `0`–`4`, trình xác nhận tác động tương tác và bảng điều khiển TUI Ink có bảo vệ TTY) cho **SkillBuilderAgent**.

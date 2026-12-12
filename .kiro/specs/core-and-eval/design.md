@@ -1,7 +1,16 @@
 ---
 depends_on: [requirements.md, research.md]
+id: core-and-eval
+type: module-design
+title: "core-and-eval — Headless core and quantitative eval engine"
+status: draft
+parent: skillbuilder-architecture
 ---
 # Tài liệu Thiết kế Kỹ thuật: `core-and-eval`
+
+## Implementation status (import)
+
+> **Đã hiện thực một phần.** Có sẵn: config (`schema.ts`, `loader.ts`), `errors.ts`, PRNG, `prompts/registry.ts`, artifact + LLM schemas, `scorer.ts`, `security/secret-redactor.ts` + `adapters/security/secretlint-scanner.ts`, `pipeline/state-store.ts` + `budget-tracker.ts`, `ports/interfaces.ts`, và stage `test-gen` / `eval`. **Còn thiếu:** adapter chạy `claude -p` (`process-runner`, `ClaudeCliAdapter`, `CliLlmProvider`), wiring `promptfoo`, harness Phase 0, và barrel `src/core/index.ts` / `src/adapters/index.ts` (khiến subpath `skillbuilder/core` và `skillbuilder/adapters` chưa resolve).
 
 ## Overview
 **Purpose**: `core-and-eval` cung cấp nền tảng kiến trúc Hexagonal không giao diện (Headless Core), hệ thống cấu hình, lỗi chuẩn hóa, lưu trữ trạng thái nguyên tử, kiểm soát ngân sách tập trung, làm sạch bí mật, thực thi tiến trình an toàn, bộ điều hợp `claude -p`, kịch bản kiểm chứng Phase 0, và bộ máy đánh giá định lượng Agent Skills (`test-gen` và `eval`) cho **SkillBuilderAgent**.

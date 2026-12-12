@@ -1,7 +1,17 @@
 ---
 depends_on: [requirements.md, research.md]
+id: build-and-mcp
+type: module-design
+title: "build-and-mcp — Skill build, optimize, and package pipeline"
+status: draft
+parent: skillbuilder-architecture
+depends-on: [core-and-eval]
 ---
 # Tài liệu Thiết kế Kỹ thuật: `build-and-mcp`
+
+## Implementation status (import)
+
+> **Chưa hiện thực.** Chưa có mã cho `LocalFileConnector`, `chunker`, `AgentMcpSource`, `SkillCreatorAuthor`, `OptimizeController`, `PipelineOrchestrator`, validator hay `SKILL_DESIGN.md`.
 
 ## Overview
 **Purpose**: `build-and-mcp` hiện thực trọn vẹn luồng tạo, tối ưu chống overfit và đóng gói Agent Skill chuẩn `agentskills.io` (3-level Progressive Disclosure) trên nền tảng lõi của `core-and-eval`, cùng lát cắt tích hợp nguồn ngoài qua Claude MCP (`AgentMcpSource`) có cổng kiểm chứng Phase 0.
