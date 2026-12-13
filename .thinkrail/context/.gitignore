@@ -1,0 +1,5 @@
+*
+!.gitignore
+!skillbuilder-technical-design.html
+!mockups/
+!mockups/*.html

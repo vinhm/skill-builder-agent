@@ -1,0 +1,2730 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkillBuilderAgent — Technical Design Document</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#151a21; --panel-2:#1b222b; --line:#26303c;
+    --ink:#e6edf3; --muted:#93a1b1; --accent:#5eb0ef; --accent-2:#69d3a7;
+    --warn:#f0b429; --danger:#f2685f; --code:#0c1014;
+    --radius:10px; --max:1180px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.65 "Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+  }
+  a{color:var(--accent); text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,pre,kbd{font-family:"Cascadia Code",Consolas,"SF Mono",Menlo,monospace}
+  code{background:var(--code); border:1px solid var(--line); border-radius:5px; padding:.1em .38em; font-size:.9em}
+  pre{background:var(--code); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; overflow:auto; font-size:13.5px; line-height:1.55}
+  pre code{background:none;border:0;padding:0}
+  h1,h2,h3,h4{line-height:1.25; margin:0 0 .5em}
+  h1{font-size:2rem}
+  h2{font-size:1.45rem; margin-top:2.4em; padding-bottom:.35em; border-bottom:1px solid var(--line)}
+  h3{font-size:1.12rem; margin-top:1.8em; color:#cfe6fb}
+  h4{font-size:1rem; margin-top:1.3em; color:var(--accent-2)}
+  p{margin:.55em 0}
+  ul,ol{margin:.5em 0 .9em; padding-left:1.35em}
+  li{margin:.28em 0}
+  hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+  .wrap{max-width:var(--max); margin:0 auto; padding:32px 22px 90px}
+  .layout{display:grid; grid-template-columns:250px minmax(0,1fr); gap:34px; align-items:start}
+  @media (max-width:980px){ .layout{grid-template-columns:1fr} .toc{position:static !important; max-height:none !important} }
+
+  /* Cover */
+  .cover{border:1px solid var(--line); border-radius:16px; padding:28px 30px; background:
+    radial-gradient(1100px 320px at 12% -10%, rgba(94,176,239,.20), transparent 60%),
+    radial-gradient(900px 300px at 90% 0%, rgba(105,211,167,.14), transparent 60%),
+    var(--panel); margin-bottom:30px}
+  .cover .eyebrow{font-size:.8rem; letter-spacing:.16em; text-transform:uppercase; color:var(--muted)}
+  .cover h1{margin:.25em 0 .2em; font-size:2.3rem}
+  .lede{color:#c6d3e0; font-size:1.05rem; max-width:70ch}
+  .meta{display:flex; flex-wrap:wrap; gap:10px; margin-top:18px}
+  .chip{border:1px solid var(--line); background:var(--panel-2); color:var(--muted); border-radius:999px; padding:5px 12px; font-size:.82rem}
+  .chip b{color:var(--ink); font-weight:600}
+  .chip.ok{border-color:rgba(105,211,167,.45); color:var(--accent-2)}
+  .chip.warn{border-color:rgba(240,180,41,.45); color:var(--warn)}
+
+  /* TOC */
+  .toc{position:sticky; top:22px; max-height:calc(100vh - 44px); overflow:auto;
+       border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); padding:16px 14px}
+  .toc h4{margin:0 0 .6em; color:var(--muted); font-size:.78rem; letter-spacing:.12em; text-transform:uppercase}
+  .toc ol{list-style:none; margin:0; padding:0; font-size:.9rem}
+  .toc li{margin:.18em 0}
+  .toc a{color:#b9c7d6; display:block; padding:.22em .4em; border-radius:6px}
+  .toc a:hover{background:var(--panel-2); color:var(--ink); text-decoration:none}
+
+  /* Cards & callouts */
+  .grid{display:grid; gap:14px}
+  .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  @media (max-width:820px){ .g2,.g3{grid-template-columns:1fr} }
+  .card{border:1px solid var(--line); background:var(--panel); border-radius:var(--radius); padding:16px 18px}
+  .card h4{margin:0 0 .35em}
+  .card p{margin:.2em 0; color:var(--muted); font-size:.94rem}
+  .callout{border-left:3px solid var(--accent); background:var(--panel-2); padding:12px 16px; border-radius:0 var(--radius) var(--radius) 0; margin:1em 0}
+  .callout.warn{border-left-color:var(--warn)}
+  .callout.danger{border-left-color:var(--danger)}
+  .callout.ok{border-left-color:var(--accent-2)}
+  .callout p{margin:.25em 0}
+  .callout .t{font-weight:600; color:#dce8f4; font-size:.95rem; margin-bottom:.2em}
+
+  /* Tables */
+  table{width:100%; border-collapse:collapse; margin:.8em 0 1.2em; font-size:.92rem}
+  th,td{border:1px solid var(--line); padding:8px 10px; vertical-align:top; text-align:left}
+  th{background:var(--panel-2); color:#cfe0ef; font-weight:600; white-space:nowrap}
+  tbody tr:nth-child(even){background:rgba(255,255,255,.015)}
+  td code{white-space:nowrap}
+  .scroll{overflow-x:auto}
+
+  /* Diagram primitives */
+  .diagram{border:1px solid var(--line); background:linear-gradient(180deg,#121820,#10151b); border-radius:var(--radius); padding:18px; margin:1em 0}
+  .diagram .cap{color:var(--muted); font-size:.82rem; margin-top:10px; text-align:center}
+  .row{display:flex; gap:10px; align-items:stretch; flex-wrap:wrap; justify-content:center}
+  .box{border:1px solid var(--line); background:var(--panel-2); border-radius:8px; padding:10px 12px; min-width:110px; text-align:center; font-size:.86rem}
+  .box b{display:block; font-size:.9rem; color:#dbe7f3}
+  .box span{color:var(--muted); font-size:.78rem}
+  .box.blue{border-color:rgba(94,176,239,.5); box-shadow:inset 0 0 0 1px rgba(94,176,239,.12)}
+  .box.green{border-color:rgba(105,211,167,.5)}
+  .box.amber{border-color:rgba(240,180,41,.5)}
+  .box.red{border-color:rgba(242,104,95,.5)}
+  .arrow{display:flex; align-items:center; color:var(--accent); font-size:1.2rem; padding:0 2px}
+  .stack{display:flex; flex-direction:column; gap:8px; align-items:stretch}
+  .band{border:1px dashed var(--line); border-radius:10px; padding:14px; margin:8px 0}
+  .band .lab{font-size:.76rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-bottom:10px}
+
+  /* State machine */
+  .states{display:flex; flex-wrap:wrap; gap:8px}
+  .state{border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:.82rem; background:var(--panel-2)}
+  .state.pass{border-color:rgba(105,211,167,.55); color:#9de7c6}
+  .state.fail{border-color:rgba(242,104,95,.55); color:#f7a9a3}
+  .state.pause{border-color:rgba(240,180,41,.55); color:#f6d08a}
+  .state.budget{border-color:rgba(94,176,239,.55); color:#a9d6f7}
+
+  /* Steps / timeline */
+  .steps{counter-reset:s; list-style:none; padding:0; margin:1em 0}
+  .steps>li{counter-increment:s; position:relative; padding:0 0 1.1em 3.1em; border-left:1px dashed var(--line); margin-left:.9em}
+  .steps>li:last-child{border-left-color:transparent}
+  .steps>li::before{content:counter(s); position:absolute; left:-.95em; top:0; width:1.9em; height:1.9em;
+    display:grid; place-items:center; border-radius:50%; background:var(--panel-2); border:1px solid var(--line);
+    font-size:.82rem; color:var(--accent); font-weight:700}
+  .steps>li b{color:#dce8f4}
+  .steps>li .muted{color:var(--muted); font-size:.9rem}
+
+  /* Scenario */
+  .scenario{border:1px solid var(--line); border-radius:12px; background:var(--panel); margin:1.1em 0; overflow:hidden}
+  .scenario>header{display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
+    padding:13px 16px; background:linear-gradient(90deg, rgba(94,176,239,.12), transparent)}
+  .scenario>header h4{margin:0; color:#e8f2fb}
+  .scenario .body{padding:4px 16px 16px}
+  .tag{font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; border:1px solid var(--line); border-radius:999px; padding:3px 9px; color:var(--muted)}
+  .tag.ok{color:var(--accent-2); border-color:rgba(105,211,167,.45)}
+  .tag.warn{color:var(--warn); border-color:rgba(240,180,41,.45)}
+  .tag.bad{color:var(--danger); border-color:rgba(242,104,95,.45)}
+
+  .kv{display:grid; grid-template-columns:170px minmax(0,1fr); gap:6px 14px; font-size:.92rem; margin:.7em 0}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0}
+  @media (max-width:620px){ .kv{grid-template-columns:1fr} }
+
+  svg.flow{width:100%;height:auto;display:block;font-family:inherit}
+  svg.flow .node rect{fill:#1b222b;stroke:#26303c;stroke-width:1.2}
+  svg.flow .node.blue rect,svg.flow .node.blue polygon{stroke:#5eb0ef}
+  svg.flow .node.green rect,svg.flow .node.green polygon{stroke:#69d3a7}
+  svg.flow .node.amber rect,svg.flow .node.amber polygon{stroke:#f0b429}
+  svg.flow .node.red rect{stroke:#f2685f}
+  svg.flow .node polygon{fill:#1b222b;stroke:#26303c;stroke-width:1.2}
+  svg.flow .node text{fill:#e6edf3;font-size:13px}
+  svg.flow .node .sub{fill:#93a1b1;font-size:11.5px}
+  svg.flow .edge{stroke:#5eb0ef;stroke-width:1.5;fill:none}
+  svg.flow .edge.muted{stroke:#93a1b1;stroke-dasharray:5 4}
+  svg.flow .edge.ok{stroke:#69d3a7}
+  svg.flow .edge.bad{stroke:#f2685f}
+  svg.flow .note{fill:#93a1b1;font-size:11.5px}
+  svg.flow .group{fill:rgba(94,176,239,.045);stroke:#2c3a48;stroke-dasharray:6 5}
+  svg.flow .grouplabel{fill:#93a1b1;font-size:11px;letter-spacing:.1em}
+  .foot{margin-top:3em; padding-top:1.2em; border-top:1px solid var(--line); color:var(--muted); font-size:.85rem}
+  .small{font-size:.86rem; color:var(--muted)}
+  .nowrap{white-space:nowrap}
+  @media print{
+    body{background:#fff;color:#111}
+    .toc{display:none}
+    .layout{grid-template-columns:1fr}
+    .cover,.card,.scenario,.diagram,table,pre{break-inside:avoid}
+    a{color:#0b5cad}
+    .box,th{background:#f3f5f7}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="cover">
+    <div class="eyebrow">Technical Design Document</div>
+    <h1>SkillBuilderAgent</h1>
+    <p class="lede">
+      Hệ thống CLI + lõi TypeScript tự động hoá vòng đời <b>Agent Skill</b> chuẩn <code>agentskills.io</code>:
+      nạp tri thức từ nguồn nội bộ, soạn skill theo Progressive Disclosure, đo chất lượng định lượng,
+      tối ưu chống overfit có trần ngân sách, đóng gói và phân phối qua Pull Request trên GitHub / GHES.
+    </p>
+    <div class="meta">
+      <span class="chip">Package <b>skillbuilder 0.1.0</b></span>
+      <span class="chip">Runtime <b>Node.js ≥ 22 · ESM</b></span>
+      <span class="chip">Ngôn ngữ <b>TypeScript 5.7</b></span>
+      <span class="chip ok">Build · Lint · Typecheck <b>xanh</b></span>
+      <span class="chip ok">Test <b>313 pass / 38 file</b></span>
+      <span class="chip ok">Coverage nhánh <b>86.64%</b></span>
+      <span class="chip warn">Phase 0 <b>chưa chạy thật</b></span>
+    </div>
+  </div>
+
+  <div class="layout">
+    <nav class="toc" aria-label="Mục lục">
+      <h4>Mục lục</h4>
+      <ol>
+        <li><a href="#s1">1. Tóm tắt điều hành</a></li>
+        <li><a href="#s2">2. Mục tiêu &amp; phi mục tiêu</a></li>
+        <li><a href="#s3">3. Kiến trúc tổng thể</a></li>
+        <li><a href="#s4">4. Bản đồ module</a></li>
+        <li><a href="#s5">5. Hợp đồng dữ liệu</a></li>
+        <li><a href="#s6">6. Cấu hình</a></li>
+        <li><a href="#s7">7. Cài đặt &amp; thiết lập</a></li>
+        <li><a href="#s8">8. Workflow pipeline 6 giai đoạn</a></li>
+        <li><a href="#s9">9. Cổng tương tác</a></li>
+        <li><a href="#s10">10. Portal web</a></li>
+        <li><a href="#s11">11. Máy trạng thái &amp; resume</a></li>
+        <li><a href="#s12">12. Ngân sách &amp; điều kiện dừng</a></li>
+        <li><a href="#s13">13. Công thức đánh giá</a></li>
+        <li><a href="#s14">14. Mô hình bảo mật</a></li>
+        <li><a href="#s15">15. Tham chiếu CLI</a></li>
+        <li><a href="#s16">16. Tình huống thực tế</a></li>
+        <li><a href="#s17">17. Xử lý sự cố</a></li>
+        <li><a href="#s18">18. Kiểm thử &amp; mức độ xác minh</a></li>
+        <li><a href="#s19">19. Hạn chế &amp; bước tiếp theo</a></li>
+        <li><a href="#s20">20. Phụ lục</a></li>
+      </ol>
+    </nav>
+
+    <main>
+
+    <!-- ================= 1 ================= -->
+    <section id="s1">
+      <h2>1. Tóm tắt điều hành</h2>
+      <p>
+        <b>SkillBuilderAgent</b> chuyển tri thức vận hành của tổ chức (SOP, chuẩn code, hướng dẫn nghiệp vụ, tài liệu xử lý lỗi)
+        thành <b>Agent Skill</b> có thể kiểm chứng bằng số liệu, thay vì soạn tay rồi “thử vài prompt”.
+        Sản phẩm gồm một lõi không giao diện (headless), một tầng adapter chạy <code>claude -p</code> và một CLI 11 lệnh.
+      </p>
+
+      <div class="grid g3">
+        <div class="card">
+          <h4>Vấn đề 1 — Cấu trúc không đồng nhất</h4>
+          <p>Mọi tài liệu bị nhồi vào một <code>SKILL.md</code>, phá vỡ Progressive Disclosure và làm phình context window.</p>
+        </div>
+        <div class="card">
+          <h4>Vấn đề 2 — Không có thước đo</h4>
+          <p>Không đo được trigger precision/recall, cũng không biết skill có tốt hơn baseline hay không.</p>
+        </div>
+        <div class="card">
+          <h4>Vấn đề 3 — Tối ưu dễ overfit</h4>
+          <p>AI tự sinh test rồi tự sửa skill: điểm tăng nhưng chất lượng thật giảm, chi phí và rủi ro script tăng.</p>
+        </div>
+      </div>
+
+      <h3>Cách hệ thống trả lời</h3>
+      <table>
+        <thead><tr><th>Năng lực</th><th>Cơ chế</th><th>Bằng chứng trong mã</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Skill đúng chuẩn</td>
+            <td>Validator 8 luật <code>agentskills.io</code>; <code>SKILL_DESIGN.md</code> sinh tất định bằng mã</td>
+            <td><code>core/package/agentskills-validator.ts</code>, <code>core/package/skill-design-doc.ts</code></td>
+          </tr>
+          <tr>
+            <td>Đo định lượng</td>
+            <td>Ma trận <code>promptfoo</code> hai nhánh + 1 đường pairwise judge qua <code>claude -p</code></td>
+            <td><code>adapters/eval/promptfoo-adapter.ts</code></td>
+          </tr>
+          <tr>
+            <td>Chống overfit</td>
+            <td>Tách <code>optimization</code>/<code>holdout</code>; holdout chấm đúng 1 lần; lọc diff ngoài <code>SKILL.md</code>/<code>references/</code></td>
+            <td><code>core/stages/optimize.ts</code></td>
+          </tr>
+          <tr>
+            <td>An toàn dữ liệu</td>
+            <td>Redaction trước khi ghi/gửi; env allowlist; tree-kill; gate cho script AI sinh và MCP</td>
+            <td><code>core/security/secret-redactor.ts</code>, <code>adapters/runtime/process-runner.ts</code></td>
+          </tr>
+          <tr>
+            <td>Phân phối có kiểm duyệt</td>
+            <td>PR nguyên tử qua Git Data API, không index toàn cục, cache 1 API call</td>
+            <td><code>adapters/registry/github-registry.ts</code></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout warn">
+        <div class="t">Trạng thái xác minh (quan trọng khi đọc tài liệu này)</div>
+        <p>
+          Toàn bộ mã nguồn đã hiện thực và <b>313 test pass</b>, nhưng hai lớp kiểm chứng ngoài vẫn chưa chạy:
+          <b>(1)</b> Phase 0 trên <code>claude</code> CLI thật (nhận biết kích hoạt, cờ cô lập cấu hình, tên sự kiện <code>stream-json</code>);
+          <b>(2)</b> <code>publish</code>/<code>rollback</code> với GitHub/GHES thật. Mọi test registry dùng Octokit giả in-memory.
+        </p>
+      </div>
+    </section>
+
+    <!-- ================= 2 ================= -->
+    <section id="s2">
+      <h2>2. Mục tiêu &amp; phi mục tiêu</h2>
+      <div class="grid g2">
+        <div class="card">
+          <h4>Mục tiêu</h4>
+          <ul>
+            <li>Chuẩn hoá quy trình 6 giai đoạn, mọi artifact có <code>schema_version: "1.0"</code>.</li>
+            <li>Đo chất lượng skill bằng <code>triggerF1</code>, <code>qualityWinRate</code>, <code>score</code>.</li>
+            <li>Tối ưu có giới hạn: trần vòng lặp, trần ngân sách, dừng khi đi ngang.</li>
+            <li>Mặc định an toàn: không sinh script, cấm <code>allowed-tools</code>, redaction bắt buộc.</li>
+            <li>Phân phối qua PR, rollback theo phiên bản, tra cứu nhanh 1 API call.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Phi mục tiêu</h4>
+          <ul>
+            <li>Web UI / portal cho PM, Comtor, Manager.</li>
+            <li>Tự viết framework eval thay <code>promptfoo</code>; tự viết package manager.</li>
+            <li>Nhúng SDK/OAuth của Confluence, Notion, Backlog vào lõi.</li>
+            <li>OCR cho PDF ảnh scan; Docker sandbox; CI eval gate.</li>
+            <li>GitHub Copilot runner, lệnh <code>import</code>, tự tạo Git tag.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="small">
+        Nguyên tắc chi phối: <b>hexagonal</b> (lõi không biết hạ tầng) · <b>một đường LLM duy nhất</b> (<code>claude -p</code>) ·
+        <b>artifact có phiên bản</b> · <b>trạng thái an toàn</b> (atomic + lock) · <b>redaction ở mọi cửa ngõ</b> ·
+        <b>xác nhận tác động trước khi chạy</b>.
+      </p>
+    </section>
+
+    <!-- ================= 3 ================= -->
+    <section id="s3">
+      <h2>3. Kiến trúc tổng thể</h2>
+      <p>
+        Một package TypeScript duy nhất, Node.js ≥ 22, ESM, xuất ba subpath: <code>skillbuilder/core</code>,
+        <code>skillbuilder/adapters</code>, <code>skillbuilder/cli</code>. Ranh giới phụ thuộc được <b>cưỡng chế bằng ESLint</b>
+        (<code>no-restricted-imports</code>) chứ không chỉ bằng quy ước.
+      </p>
+
+      <div class="diagram">
+        <div class="stack">
+          <div class="band">
+            <div class="lab">Presentation — src/cli</div>
+            <div class="row">
+              <div class="box blue"><b>commander</b><span>11 lệnh · exitOverride</span></div>
+              <div class="box blue"><b>ExitCodeMapper</b><span>0–4</span></div>
+              <div class="box blue"><b>CliImpactConfirmer</b><span>TTY + script gate</span></div>
+              <div class="box blue"><b>Dashboard</b><span>plain · Ink</span></div>
+            </div>
+          </div>
+          <div class="row"><div class="arrow">▼</div></div>
+          <div class="band">
+            <div class="lab">Headless core — src/core (không import adapters / cli / thư viện hạ tầng)</div>
+            <div class="row">
+              <div class="box green"><b>PipelineOrchestrator</b><span>build · eval · resume</span></div>
+              <div class="box green"><b>Stages</b><span>ingest → … → package</span></div>
+              <div class="box green"><b>StateStore · BudgetTracker</b><span>atomic · lock · metrics</span></div>
+              <div class="box green"><b>Scorer · Chunker · PRNG</b><span>toán học thuần</span></div>
+            </div>
+          </div>
+          <div class="row"><div class="arrow">▼ typed Ports</div></div>
+          <div class="band">
+            <div class="lab">Infrastructure — src/adapters</div>
+            <div class="row">
+              <div class="box"><b>LocalFileConnector</b><span>MD · code · DOCX · PDF</span></div>
+              <div class="box"><b>AgentMcpSource</b><span>Phase-0 gated</span></div>
+              <div class="box"><b>ClaudeCliAdapter</b><span>clean-room + trace</span></div>
+              <div class="box"><b>CliLlmProvider</b><span>JSON + retry</span></div>
+              <div class="box"><b>PromptfooEvalEngine</b><span>matrix + judge</span></div>
+              <div class="box"><b>SkillCreatorAuthor</b><span>pinned · fallback</span></div>
+              <div class="box"><b>GitHubRegistryAdapter</b><span>Git Data API</span></div>
+              <div class="box"><b>SecretlintScanner</b><span>secret port</span></div>
+            </div>
+          </div>
+          <div class="row"><div class="arrow">▼</div></div>
+          <div class="band">
+            <div class="lab">External runtime</div>
+            <div class="row">
+              <div class="box"><b>claude CLI</b><span>LLM + agent + MCP</span></div>
+              <div class="box"><b>promptfoo</b><span>matrix runner</span></div>
+              <div class="box"><b>GitHub / GHES</b><span>PR + Git Data</span></div>
+              <div class="box"><b>Filesystem</b><span>.skillbuilder/runs</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="cap">Hình 1 — Ba tầng và các cổng giao tiếp. Mọi phụ thuộc hạ tầng đi qua port khai báo trong <code>core/ports/interfaces.ts</code>.</div>
+      </div>
+
+      <figure class="diagram">
+        <svg class="flow" viewBox="0 0 980 470" role="img" aria-label="Sơ đồ phụ thuộc kiến trúc ba tầng">
+          <defs>
+            <marker id="mk-arch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#5eb0ef"/>
+            </marker>
+            <marker id="mk-arch-dash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#93a1b1"/>
+            </marker>
+          </defs>
+
+          <text class="grouplabel" x="122" y="22" text-anchor="middle">SRC/CLI · PRESENTATION</text>
+          <text class="grouplabel" x="380" y="22" text-anchor="middle">SRC/CORE · HEADLESS</text>
+          <text class="grouplabel" x="645" y="22" text-anchor="middle">SRC/ADAPTERS · INFRASTRUCTURE</text>
+          <text class="grouplabel" x="875" y="22" text-anchor="middle">EXTERNAL RUNTIME</text>
+
+          <!-- CLI -->
+          <g class="node blue">
+            <rect x="30" y="44" width="185" height="44" rx="8"/>
+            <text x="122" y="71" text-anchor="middle">commander · 11 lệnh</text>
+          </g>
+          <g class="node blue">
+            <rect x="30" y="102" width="185" height="44" rx="8"/>
+            <text x="122" y="129" text-anchor="middle">ExitCodeMapper 0–4</text>
+          </g>
+          <g class="node blue">
+            <rect x="30" y="160" width="185" height="44" rx="8"/>
+            <text x="122" y="187" text-anchor="middle">CliImpactConfirmer</text>
+          </g>
+          <g class="node blue">
+            <rect x="30" y="218" width="185" height="44" rx="8"/>
+            <text x="122" y="245" text-anchor="middle">Dashboard plain · Ink</text>
+          </g>
+
+          <!-- CORE -->
+          <g class="node green">
+            <rect x="265" y="44" width="230" height="44" rx="8"/>
+            <text x="380" y="71" text-anchor="middle">PipelineOrchestrator</text>
+          </g>
+          <g class="node green">
+            <rect x="265" y="102" width="230" height="44" rx="8"/>
+            <text x="380" y="129" text-anchor="middle">6 stages: ingest → package</text>
+          </g>
+          <g class="node green">
+            <rect x="265" y="160" width="230" height="44" rx="8"/>
+            <text x="380" y="187" text-anchor="middle">StateStore · BudgetTracker</text>
+          </g>
+          <g class="node green">
+            <rect x="265" y="218" width="230" height="44" rx="8"/>
+            <text x="380" y="245" text-anchor="middle">Scorer · Chunker · PRNG</text>
+          </g>
+          <g class="node amber">
+            <rect x="278" y="276" width="204" height="44" rx="22"/>
+            <text x="380" y="303" text-anchor="middle">8 Ports · interfaces.ts</text>
+          </g>
+
+          <!-- ADAPTERS -->
+          <g class="node blue">
+            <rect x="535" y="44" width="220" height="44" rx="8"/>
+            <text x="645" y="71" text-anchor="middle">ClaudeCliAdapter</text>
+          </g>
+          <g class="node blue">
+            <rect x="535" y="102" width="220" height="44" rx="8"/>
+            <text x="645" y="129" text-anchor="middle">CliLlmProvider</text>
+          </g>
+          <g class="node blue">
+            <rect x="535" y="160" width="220" height="44" rx="8"/>
+            <text x="645" y="187" text-anchor="middle">PromptfooEvalEngine</text>
+          </g>
+          <g class="node blue">
+            <rect x="535" y="218" width="220" height="44" rx="8"/>
+            <text x="645" y="245" text-anchor="middle">LocalFile · AgentMcpSource</text>
+          </g>
+          <g class="node blue">
+            <rect x="535" y="276" width="220" height="44" rx="8"/>
+            <text x="645" y="303" text-anchor="middle">GitHubRegistryAdapter</text>
+          </g>
+          <g class="node blue">
+            <rect x="535" y="334" width="220" height="44" rx="8"/>
+            <text x="645" y="361" text-anchor="middle">SkillCreatorAuthor</text>
+          </g>
+          <g class="node blue">
+            <rect x="535" y="392" width="220" height="44" rx="8"/>
+            <text x="645" y="419" text-anchor="middle">SecretlintScanner</text>
+          </g>
+
+          <!-- EXTERNAL -->
+          <g class="node green">
+            <rect x="790" y="44" width="170" height="118" rx="12"/>
+            <text x="875" y="98" text-anchor="middle">claude CLI</text>
+            <text class="sub" x="875" y="118" text-anchor="middle">LLM · agent · MCP</text>
+          </g>
+          <g class="node blue">
+            <rect x="790" y="160" width="170" height="44" rx="8"/>
+            <text x="875" y="187" text-anchor="middle">promptfoo</text>
+          </g>
+          <g class="node blue">
+            <rect x="790" y="218" width="170" height="44" rx="8"/>
+            <text x="875" y="245" text-anchor="middle">filesystem</text>
+          </g>
+          <g class="node blue">
+            <rect x="790" y="276" width="170" height="44" rx="8"/>
+            <text x="875" y="303" text-anchor="middle">GitHub / GHES</text>
+          </g>
+          <text class="note" x="875" y="412" text-anchor="middle">secretlint chạy in-process</text>
+          <text class="note" x="875" y="428" text-anchor="middle">HOME giữ nguyên khi eval</text>
+
+          <!-- CLI → CORE -->
+          <path class="edge" d="M215,66 L265,66" marker-end="url(#mk-arch)"/>
+          <path class="edge muted" d="M215,182 L265,182" marker-end="url(#mk-arch-dash)"/>
+          <text class="note" x="240" y="58" text-anchor="middle">gọi</text>
+          <text class="note" x="240" y="176" text-anchor="middle">confirm</text>
+
+          <!-- CORE → PORTS -->
+          <path class="edge" d="M380,262 L380,276" marker-end="url(#mk-arch)"/>
+
+          <!-- PORTS → ADAPTERS bus -->
+          <path class="edge" d="M482,298 L515,298"/>
+          <path class="edge" d="M515,66 L515,414"/>
+          <text class="note" x="505" y="20" text-anchor="start">typed Ports</text>
+          <path class="edge" d="M515,66 L535,66" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M515,124 L535,124" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M515,182 L535,182" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M515,240 L535,240" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M515,298 L535,298" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M515,356 L535,356" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M515,414 L535,414" marker-end="url(#mk-arch)"/>
+
+          <!-- ADAPTERS → EXTERNAL -->
+          <path class="edge" d="M755,66 L790,86" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M755,124 L790,120" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M755,182 L790,182" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M755,240 L790,240" marker-end="url(#mk-arch)"/>
+          <path class="edge" d="M755,298 L790,298" marker-end="url(#mk-arch)"/>
+          <path class="edge muted" d="M755,356 L790,148" marker-end="url(#mk-arch-dash)"/>
+        </svg>
+        <div class="cap">Hình 2 — Bản đồ phụ thuộc. Mũi tên nét đứt là lời gọi icon/qua confirmer, không phải phụ thuộc mã. Lõi chỉ thấy interface, không thấy thư viện hạ tầng.</div>
+      </figure>
+
+      <details>
+        <summary class="small">Mã Mermaid của sơ đồ trên (dán vào công cụ render Mermaid)</summary>
+<pre><code>flowchart LR
+  subgraph CLI["src/cli — presentation"]
+    CMD["commander · 11 lệnh"]
+    EXIT["ExitCodeMapper 0–4"]
+    CONF["CliImpactConfirmer"]
+    DASH["Dashboard plain · Ink"]
+  end
+  subgraph CORE["src/core — headless"]
+    ORC["PipelineOrchestrator"]
+    STG["6 stages: ingest → package"]
+    ST["StateStore · BudgetTracker"]
+    UTIL["Scorer · Chunker · PRNG"]
+    PORTS(["8 Ports · interfaces.ts"])
+  end
+  subgraph ADP["src/adapters — infrastructure"]
+    RUN["ClaudeCliAdapter"]
+    LLM["CliLlmProvider"]
+    EVAL["PromptfooEvalEngine"]
+    ING["LocalFile · AgentMcpSource"]
+    REG["GitHubRegistryAdapter"]
+    AUTH["SkillCreatorAuthor"]
+    SEC["SecretlintScanner"]
+  end
+  subgraph EXT["external runtime"]
+    CLAUDE["claude CLI"]
+    PF["promptfoo"]
+    FS["filesystem"]
+    GH["GitHub / GHES"]
+  end
+  CLI --> CORE
+  ORC --> STG --> ST
+  ORC --> UTIL
+  ORC --> PORTS
+  PORTS --> RUN &amp; LLM &amp; EVAL &amp; ING &amp; REG &amp; AUTH &amp; SEC
+  RUN &amp; LLM --> CLAUDE
+  AUTH -.-> CLAUDE
+  EVAL --> PF
+  ING --> FS
+  REG --> GH
+  ST --> FS</code></pre>
+      </details>
+
+      <h3>Quy tắc phụ thuộc được cưỡng chế</h3>
+      <table>
+        <thead><tr><th>Luật</th><th>Cơ chế</th><th>Vì sao</th></tr></thead>
+        <tbody>
+          <tr><td><code>src/core</code> không import <code>src/adapters</code>, <code>src/cli</code></td><td>ESLint <code>no-restricted-imports</code> patterns</td><td>Lõi phải dùng lại được cho UI/headless khác (V2) mà không viết lại</td></tr>
+          <tr><td>Lõi không import <code>@secretlint/*</code>, <code>execa</code>, <code>promptfoo</code>, <code>@octokit/*</code>, <code>globby</code>, <code>mammoth</code>, <code>turndown</code>, <code>unpdf</code>, <code>commander</code>, <code>ink</code>, <code>react</code></td><td>ESLint danh sách đường dẫn + pattern</td><td>Thay thư viện hạ tầng không được kéo theo thay đổi lõi</td></tr>
+          <tr><td>Adapter chỉ hiện thực port; CLI chỉ gọi lõi/adapter</td><td>Cấu trúc thư mục + type</td><td>Một chiều: <code>cli → core ← adapters</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>Vòng đời một lệnh (ví dụ <code>build</code>)</h3>
+      <ol class="steps">
+        <li><b>Parse &amp; nạp cấu hình</b> — commander tách cờ; <code>loadConfig</code> hợp nhất <span class="muted">cờ CLI &gt; <code>GITHUB_API_URL</code> &gt; <code>skillbuilder.config.json</code> &gt; mặc định (không đọc <code>SKILLBUILDER_*</code>)</span>.</li>
+        <li><b>Composition root</b> — dựng <code>ClaudeCliAdapter</code>, <code>CliLlmProvider</code>, <code>PromptfooEvalEngine</code>, <code>SkillCreatorAuthor</code>, connectors, confirmer; tất cả bơm được để test.</li>
+        <li><b>Impact confirmation</b> — dựng <code>ImpactSummary</code> và gọi <code>confirm()</code> <b>đúng một lần</b> ở đầu lệnh.</li>
+        <li><b>Chạy pipeline</b> — mỗi giai đoạn cập nhật <code>manifest.json</code> và phát <code>PipelineEvent</code>.</li>
+        <li><b>Ánh xạ kết quả</b> — <code>RunState</code> → exit code; mọi lỗi bắt tại <code>runCli</code>, không gọi <code>process.exit()</code>.</li>
+      </ol>
+    </section>
+
+    <!-- ================= 4 ================= -->
+    <section id="s4">
+      <h2>4. Bản đồ module</h2>
+      <p class="small">52 tệp nguồn. Bảng dưới chỉ nêu <i>trách nhiệm và biên</i>; chi tiết cài đặt nằm trong mã và specs tại <code>.kiro/specs/</code>.</p>
+
+      <h3>4.1 Lõi — <code>src/core</code></h3>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Module</th><th>Trách nhiệm</th><th>Biên / ghi chú</th></tr></thead>
+        <tbody>
+          <tr><td><code>errors.ts</code></td><td><code>SkillBuilderError</code> + <code>ErrorKind</code> (CONFIG_INVALID, LOCK_CONFLICT, SCHEMA_MISMATCH, BUDGET_EXCEEDED, INFRA_ERROR, AUTH_ERROR, SECRET_DETECTED, VALIDATION_ERROR, USER_DECLINED, ABORTED)</td><td>Lõi ném lỗi, không bao giờ thoát tiến trình</td></tr>
+          <tr><td><code>config/schema.ts</code> + <code>loader.ts</code></td><td>Zod schema cấu hình, hằng số cố định, <code>loadConfig</code>, <code>sanitizeConfigSnapshot</code></td><td>Snapshot lưu vào manifest đã lọc token/URL credentials</td></tr>
+          <tr><td><code>schemas/artifacts.ts</code></td><td>10 nhóm artifact <code>schema_version: "1.0"</code>: manifest, eval suite/report, trigger trace, baseline cache, metrics, source bundle, optimize history, skill manifest, registry cache</td><td>Nguồn chân lý cho hợp đồng dữ liệu</td></tr>
+          <tr><td><code>schemas/llm-outputs.ts</code></td><td>Hợp đồng đầu ra LLM: <code>test-gen</code>, <code>judge-pairwise</code></td><td>Validate trước khi dùng, sai thì retry</td></tr>
+          <tr><td><code>ports/interfaces.ts</code></td><td>8 port: <code>SourceConnector</code>, <code>AgentRunnerAdapter</code>, <code>LlmProvider</code>, <code>EvalEngine</code>, <code>SecretScanner</code>, <code>ImpactConfirmer</code>, <code>SkillAuthor</code>, <code>SkillRegistry</code> + <code>PipelineEvent</code></td><td>Mọi phụ thuộc hạ tầng đi qua đây</td></tr>
+          <tr><td><code>utils/prng.ts</code></td><td>Mulberry32 có seed + <code>shuffleWithSeed</code></td><td>Tái lập phân chia test và thứ tự chấm A/B</td></tr>
+          <tr><td><code>utils/chunker.ts</code></td><td>Ước lượng token đa ngôn ngữ, cắt theo tiêu đề → đoạn → dòng</td><td>ASCII × 0.25, ngoài ASCII × 1.0, trừ 4 000 token đệm</td></tr>
+          <tr><td><code>utils/unified-diff.ts</code></td><td>Snapshot thư mục + unified diff tất định</td><td>Dùng chung cho author và optimize</td></tr>
+          <tr><td><code>prompts/registry.ts</code></td><td>6 prompt hệ thống dạng hằng TS + nội suy có kiểm tra biến</td><td>Build không phụ thuộc tệp <code>.md</code> rời</td></tr>
+          <tr><td><code>security/secret-redactor.ts</code></td><td>Kết hợp <code>SecretScanner</code> port + 4 luật riêng; <code>assertNoSecrets</code></td><td>Không bắt nhầm SHA-256/UUID/base64</td></tr>
+          <tr><td><code>pipeline/state-store.ts</code></td><td><code>.skillbuilder/runs/&lt;run-id&gt;/</code>, ghi nguyên tử, <code>.lock</code> theo PID, <code>.gitignore</code>, baseline cache</td><td>Từ chối ghi khi lock còn sống; thu hồi lock khi PID chết</td></tr>
+          <tr><td><code>pipeline/budget-tracker.ts</code></td><td>Reserve/record theo 4 trần, dự phòng holdout, ghi <code>metrics.json</code> qua hàng đợi tuần tự</td><td>Chống mất số liệu khi chạy song song</td></tr>
+          <tr><td><code>pipeline/orchestrator.ts</code></td><td><code>runBuild</code>, <code>runEval</code>, <code>runResume</code>; impact confirmation, HITL, lock, map lỗi</td><td>Điểm vào duy nhất của pipeline</td></tr>
+          <tr><td><code>scoring/scorer.ts</code></td><td><code>computeEvalReport</code>: precision (0/0→0), recall, F1, win rate, score, passed, userCasesSummary</td><td>Một công thức cho mọi skill</td></tr>
+          <tr><td><code>stages/ingest.ts</code></td><td>Chọn connector, redact, cắt ngân sách, ghi <code>01-sources/</code> + bundle</td><td>Bỏ toàn bộ nguồn → VALIDATION_ERROR</td></tr>
+          <tr><td><code>stages/design.ts</code></td><td>Đọc trực tiếp <code>01-sources/*.md</code>, gọi <code>SkillAuthor.draft</code>, validate, publish <code>runs/&lt;id&gt;/skill/</code></td><td>Không sinh <code>02-analysis.ir.json</code>/<code>03-design.spec.json</code></td></tr>
+          <tr><td><code>stages/test-gen.ts</code></td><td>Sinh <code>04-eval.suite.yaml</code>, chia <code>optimization</code>/<code>holdout</code> theo seed</td><td>Luồng <code>build</code> đọc nguồn; luồng <code>eval</code> đọc bản sao skill</td></tr>
+          <tr><td><code>stages/eval.ts</code></td><td>Điều phối <code>EvalEngine</code>, 5 quy tắc CUJ 5, ngưỡng lỗi hạ tầng, redact &amp; ghi artifact</td><td>Standalone: <code>set=all</code>, copy skill, không optimize/package</td></tr>
+          <tr><td><code>stages/optimize.ts</code></td><td>Vòng lặp chống overfit, <code>sanitizeRevisionEdits</code>, 4 điều kiện dừng, holdout 1 lần, báo cáo lỗi</td><td>Bộ sửa chỉ thấy skill + failure traces</td></tr>
+          <tr><td><code>stages/package.ts</code></td><td>Validate lại, ghi <code>SKILL_DESIGN.md</code>, cài <code>.claude/skills/&lt;name&gt;/</code></td><td>Chỉ chạy trên run <code>PASSED</code>; không ghi đè nếu thiếu <code>force</code></td></tr>
+          <tr><td><code>package/agentskills-validator.ts</code></td><td>8 luật phân mức error/warning</td><td><code>allowed-tools</code> bị cấm với skill do build sinh</td></tr>
+          <tr><td><code>package/skill-design-doc.ts</code></td><td>Sinh <code>SKILL_DESIGN.md</code> tất định: Mermaid 3 pha + bảng file</td><td>Sinh bằng mã, không bằng LLM</td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>4.2 Adapter — <code>src/adapters</code></h3>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Module</th><th>Port</th><th>Điểm đáng chú ý</th></tr></thead>
+        <tbody>
+          <tr><td><code>runtime/process-runner.ts</code></td><td>(hạ tầng dùng chung)</td><td><code>extendEnv:false</code> + allowlist; stdin; <code>maxBuffer</code> 50 MiB; timeout tự đếm + kill cả cây tiến trình (Windows <code>taskkill /T /F</code>, POSIX kill process group)</td></tr>
+          <tr><td><code>runners/clean-room.ts</code></td><td>(dùng bởi runner)</td><td><code>os.tmpdir()/sba-eval-&lt;id&gt;-&lt;rand&gt;</code>; copy skill vào <code>.claude/skills/&lt;name&gt;/</code>; giữ <code>HOME</code></td></tr>
+          <tr><td><code>runners/trigger-trace.ts</code></td><td>(parser)</td><td>JSONL → <code>TriggerTrace</code>, <code>referencesRead</code>, <code>scriptsRun</code>, <code>usage</code>; chuẩn hoá đường dẫn chéo nền tảng</td></tr>
+          <tr><td><code>runners/claude-cli-adapter.ts</code></td><td><code>AgentRunnerAdapter</code></td><td><code>stream-json</code> + <code>--permission-mode dontAsk</code> + allowlist theo nhánh; retry lỗi tạm thời; quota → <code>BUDGET_EXCEEDED</code></td></tr>
+          <tr><td><code>llm/cli-llm-provider.ts</code></td><td><code>LlmProvider</code></td><td><code>--tools ""</code>; redact trước khi gửi; trích JSON cân bằng ngoặc; retry sai schema ≤ 2</td></tr>
+          <tr><td><code>eval/promptfoo-adapter.ts</code></td><td><code>EvalEngine</code></td><td>2 provider hàm; tắt telemetry/cache; bỏ <code>no-skill</code> cho trigger; baseline cache theo run; 1 đường judge</td></tr>
+          <tr><td><code>authoring/skill-creator-author.ts</code></td><td><code>SkillAuthor</code></td><td>Bản ghim <code>skill-creator</code> + fallback prompt nội bộ; <code>Bash</code> chỉ khi bật script; diff tất định</td></tr>
+          <tr><td><code>ingest/local-file-connector.ts</code></td><td><code>SourceConnector</code></td><td><code>globby</code> + <code>.gitignore</code>; binary bị bỏ; DOCX → GFM (chuẩn hoá bảng không header); PDF scan → <code>droppedItems</code></td></tr>
+          <tr><td><code>ingest/agent-mcp-source.ts</code></td><td><code>SourceConnector</code></td><td>Gate Phase 0; cấm wildcard <code>mcp__&lt;server&gt;</code>; nội dung chỉ từ <code>toolResults</code></td></tr>
+          <tr><td><code>security/secretlint-scanner.ts</code></td><td><code>SecretScanner</code></td><td>Preset khuyến nghị; không bật luật entropy cao</td></tr>
+          <tr><td><code>registry/github-auth.ts</code></td><td>(dùng bởi registry)</td><td><code>GITHUB_TOKEN</code> → <code>gh auth token --hostname</code>; token không lộ trong lỗi</td></tr>
+          <tr><td><code>registry/registry-cache-store.ts</code></td><td>(state)</td><td><code>.skillbuilder/registry-cache.json</code> theo <code>&lt;host&gt;/&lt;owner&gt;/&lt;repo&gt;</code>, ghi nguyên tử</td></tr>
+          <tr><td><code>registry/pr-formatter.ts</code></td><td>(thuần)</td><td>Cảnh báo <code>onlyGeneratedTests</code> ở đầu PR; target rollback trong backtick</td></tr>
+          <tr><td><code>registry/github-registry.ts</code></td><td><code>SkillRegistry</code></td><td>Git Data API; cache theo branch SHA; xoá tệp thừa bằng <code>sha:null</code>; map 401/403/404/5xx</td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>4.3 CLI — <code>src/cli</code></h3>
+      <table>
+        <thead><tr><th>Module</th><th>Trách nhiệm</th></tr></thead>
+        <tbody>
+          <tr><td><code>exit-codes.ts</code></td><td>Ánh xạ <code>RunState</code>, <code>SkillBuilderError</code>, <code>CommanderError</code> → 0–4</td></tr>
+          <tr><td><code>impact-confirmer.ts</code></td><td>In bảng tác động; script AI sinh bắt buộc TTY confirm, <code>--yes</code> không bỏ qua</td></tr>
+          <tr><td><code>composition.ts</code></td><td>Nạp config; dựng orchestrator/registry; parse <code>owner/repo</code> và <code>&lt;skill&gt;@&lt;version&gt;</code>; injectable cho test</td></tr>
+          <tr><td><code>commands/pipeline-commands.ts</code></td><td><code>build</code>, <code>eval</code>, <code>resume</code></td></tr>
+          <tr><td><code>commands/registry-commands.ts</code></td><td><code>publish</code>, <code>rollback</code>, <code>list</code>, <code>inspect</code></td></tr>
+          <tr><td><code>commands/local-commands.ts</code></td><td><code>status</code>, <code>clean</code></td></tr>
+          <tr><td><code>commands/doctor.ts</code></td><td>Kiểm tra bắt buộc (node, claude, config, github auth) và cảnh báo (MCP, skill-creator, python, CODEOWNERS, user-level skills)</td></tr>
+          <tr><td><code>dashboard/render-plain.ts</code></td><td>Bảng tĩnh cho non-TTY; guard TTY</td></tr>
+          <tr><td><code>dashboard/tui.tsx</code></td><td>Ink TUI: ↑/↓ chọn, Enter xem history, <code>r</code> reload, <code>q</code> thoát</td></tr>
+          <tr><td><code>index.ts</code></td><td>Router 11 lệnh với <code>exitOverride()</code>; <code>runCli</code> không gọi <code>process.exit()</code></td></tr>
+          <tr><td><code>bin.ts</code></td><td><code>process.exitCode = await runCli(...)</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ================= 5 ================= -->
+    <section id="s5">
+      <h2>5. Hợp đồng dữ liệu</h2>
+      <p>
+        Mọi artifact mang <code>schema_version: "1.0"</code> và được kiểm định bằng Zod <b>trước</b> khi chuyển giai đoạn.
+        Ghi file luôn là temp + <code>rename</code>, nên không có artifact ghi dở.
+      </p>
+
+      <h3>5.1 Bố cục thư mục run</h3>
+      <pre><code>.skillbuilder/
+├── .gitignore                     # "*" — do StateStore tự tạo, bảo vệ repo người dùng
+├── registry-cache.json            # chỉ mục kho, khoá theo &lt;host&gt;/&lt;owner&gt;/&lt;repo&gt; + branch SHA
+└── runs/&lt;run-id&gt;/                # run-id = YYYYMMDD-HHMMSS-&lt;6 hex&gt; (sắp theo thời gian)
+    ├── manifest.json              # kind, state, currentStage, seed, model, configSnapshot, holdoutEvalCount
+    ├── metrics.json               # agentCalls, llmCalls, tokens, costUsd, duration
+    ├── 01-sources.bundle.json     # NormalizedSourceBundle + provenance + droppedItems
+    ├── 01-sources/*.md            # nội dung nguồn đã redact &amp; cắt ngân sách
+    ├── 04-eval.suite.yaml         # bộ test: kind, set (optimization|holdout), origin (generated|user)
+    ├── baseline-cache.json        # kết quả no-skill theo run, vô hiệu khi đổi model
+    ├── iterations/
+    │   └── iter-NN/
+    │       ├── eval.report.json   # điểm + chi tiết từng case
+    │       ├── trigger-trace.json # dấu vết kích hoạt từng case
+    │       ├── transcripts/*.jsonl# transcript đã redact
+    │       ├── skill/             # bản sao skill của vòng này
+    │       └── skill.diff         # diff + cảnh báo bị lọc
+    ├── skill/                     # skill tốt nhất hiện có (điểm bắt đầu của resume)
+    ├── holdout.report.json        # chấm đúng 1 lần trên vòng tốt nhất
+    ├── optimize.history.json      # điểm từng vòng, bestIteration, stoppedReason
+    ├── optimize-report.md         # chỉ sinh khi holdout FAILED
+    └── SKILL_DESIGN.md            # sinh bởi PackageStage, KHÔNG nằm trong thư mục skill
+</code></pre>
+
+      <h3>5.2 Nhóm artifact &amp; ràng buộc chính</h3>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Artifact</th><th>Trường bắt buộc đáng chú ý</th><th>Ràng buộc</th></tr></thead>
+        <tbody>
+          <tr><td><code>RunManifest</code></td><td><code>runId</code>, <code>kind</code>, <code>state</code>, <code>configSnapshot</code>, <code>seed</code>, <code>model</code>, <code>holdoutEvalCount</code></td><td><code>runId</code> khớp <code>^\d{8}-\d{6}-[0-9a-f]{6}$</code>; snapshot không chứa secret</td></tr>
+          <tr><td><code>EvalSuite</code></td><td><code>cases[].kind</code>, <code>set</code>, <code>origin</code></td><td>Bắt buộc có ít nhất 1 <code>trigger-positive</code> và 1 <code>trigger-negative</code> trong tập được chấm</td></tr>
+          <tr><td><code>EvalReport</code></td><td><code>triggerPrecision/Recall/F1</code>, <code>qualityWinRate</code>, <code>score</code>, <code>passed</code>, <code>onlyGeneratedTests</code>, <code>cases[]</code></td><td><code>repeats</code> lẻ; mọi tỉ lệ trong <code>[0,1]</code></td></tr>
+          <tr><td><code>TriggerTrace</code></td><td><code>activated</code>, <code>activationEvidence</code> (<code>skill-tool</code> | <code>read-skill-md</code>), <code>referencesRead</code>, <code>scriptsRun</code></td><td>Đã redact trước khi ghi</td></tr>
+          <tr><td><code>BaselineCache</code></td><td><code>modelId</code>, <code>harnessVersion</code>, <code>entries</code></td><td>Chỉ dùng trong cùng run; đổi model → cache rỗng</td></tr>
+          <tr><td><code>OptimizeHistory</code></td><td><code>iterations[]</code>, <code>bestIteration</code>, <code>stoppedReason</code>, <code>holdoutScores</code></td><td><code>stoppedReason ∈ {passed, max-iterations, plateau, budget-exceeded}</code></td></tr>
+          <tr><td><code>SkillManifest</code></td><td><code>version</code> (SemVer), <code>checksums</code>, <code>evalSummary</code>, <code>history[]</code></td><td><code>evalSummary !== null</code> mới được publish (governance S1)</td></tr>
+          <tr><td><code>RegistryCache</code></td><td><code>repo</code>, <code>branchSha</code>, <code>manifests[].blobSha</code></td><td>1 API call khi <code>branchSha</code> không đổi</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <!-- ================= 6 ================= -->
+    <section id="s6">
+      <h2>6. Cấu hình</h2>
+      <p>Thứ tự ưu tiên: <b>cờ CLI</b> &gt; <b><code>GITHUB_API_URL</code></b> &gt; <b><code>skillbuilder.config.json</code></b> &gt; <b>mặc định</b>. Biến <code>SKILLBUILDER_*</code> bị bỏ qua có chủ đích.</p>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Khoá</th><th>Mặc định</th><th>Ý nghĩa</th></tr></thead>
+        <tbody>
+          <tr><td><code>design.allowScriptGeneration</code></td><td><code>false</code></td><td>Không cho tác nhân sinh <code>scripts/</code></td></tr>
+          <tr><td><code>skillCreator.path</code> / <code>allowScripts</code></td><td><code>null</code> / <code>false</code></td><td>Bản ghim skill-creator; có bật Bash hay không</td></tr>
+          <tr><td><code>optimize.maxIterations</code></td><td><code>5</code></td><td>Trần vòng sửa skill</td></tr>
+          <tr><td><code>budget.maxAgentCalls</code> / <code>maxCostUsd</code> / <code>maxTokens</code> / <code>maxMinutes</code></td><td><code>100</code> / <code>null</code> / <code>null</code> / <code>30</code></td><td>Trần ngân sách; chạm trần → <code>BUDGET_EXCEEDED</code> (exit 3)</td></tr>
+          <tr><td><code>scoring.passThreshold</code></td><td><code>0.7</code></td><td>Ngưỡng <code>score</code> để đạt</td></tr>
+          <tr><td><code>eval.positiveCases</code> / <code>negativeCases</code> / <code>qualityCases</code></td><td><code>12</code> / <code>12</code> / <code>8</code></td><td>Số case mỗi loại (tổng ~32)</td></tr>
+          <tr><td><code>eval.holdoutRatio</code></td><td><code>0.7</code></td><td>Nghiêng về holdout (~10 optimization / ~22 holdout)</td></tr>
+          <tr><td><code>eval.repeats</code></td><td><code>1</code></td><td>Bắt buộc lẻ; kích hoạt theo đa số</td></tr>
+          <tr><td><code>eval.concurrency</code> / <code>seed</code></td><td><code>2</code> / <code>42</code></td><td>Song song và tái lập</td></tr>
+          <tr><td><code>ingest.maxTokensPerSource</code> / <code>maxTotalTokens</code></td><td><code>50000</code> / <code>150000</code></td><td>Trần ngữ cảnh; trừ thêm 4 000 token đệm prompt</td></tr>
+          <tr><td><code>execution.toolAllowlist</code></td><td><code>["Skill","Read","Glob","Grep"]</code></td><td>Tool cấp cho agent; nhánh no-skill bỏ <code>Skill</code></td></tr>
+          <tr><td><code>execution.timeoutMs</code></td><td><code>600000</code></td><td>Timeout mỗi lượt agent</td></tr>
+          <tr><td><code>runner.model</code> / <code>judgeModel</code></td><td><code>null</code> / <code>null</code></td><td>Model mặc định của CLI; model riêng cho judge</td></tr>
+          <tr><td><code>mcp.allowedReadTools</code></td><td><code>{}</code></td><td>Bắt buộc khai báo từng tool đọc; rỗng = MCP không dùng được</td></tr>
+          <tr><td><code>github.apiUrl</code> / <code>registryRepo</code> / <code>defaultBranch</code></td><td><code>https://api.github.com</code> / <code>null</code> / <code>null</code></td><td>GHES dùng <code>https://&lt;host&gt;/api/v3</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <!-- ================= 7 ================= -->
+    <section id="s7">
+      <h2>7. Cài đặt &amp; thiết lập</h2>
+      <p>
+        Toàn bộ dự án là một package TypeScript ESM: lõi chạy trên Node.js, mọi lời gọi LLM đi qua
+        <code>claude</code> CLI của người dùng, còn registry dùng <code>gh</code>/<code>GITHUB_TOKEN</code>.
+        Không có server, không có dịch vụ nền — cài xong là chạy được trên máy dev.
+      </p>
+
+      <div class="grid g3">
+        <div class="card">
+          <h4>Bắt buộc</h4>
+          <ul>
+            <li><b>Node.js ≥ 22</b> (khai báo trong <code>engines</code>) và <code>npm</code></li>
+            <li><b><code>claude</code> CLI</b> đã đăng nhập — mọi bước LLM/agent đều gọi <code>claude -p</code></li>
+            <li>Git (để clone; registry dùng API, không cần <code>git</code> cho publish)</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Tuỳ chọn</h4>
+          <ul>
+            <li><b><code>gh</code> CLI</b> đã đăng nhập (fallback token cho <code>publish</code>) hoặc <code>GITHUB_TOKEN</code></li>
+            <li><b>Python 3</b> chỉ khi muốn <code>skill-creator</code> chạy script của nó</li>
+            <li><b>TTY</b> cho dashboard và cho xác nhận script AI sinh</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Nền tảng</h4>
+          <ul>
+            <li>Windows, macOS, Linux — cùng một mã nguồn</li>
+            <li>Windows dùng <code>taskkill /T /F</code>, POSIX dùng process group để diệt cả cây tiến trình</li>
+            <li>Biến môi trường con bị lọc theo <code>ENV_ALLOWLIST</code></li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>7.1 Cài từ mã nguồn (5 lệnh)</h3>
+      <pre><code>git clone &lt;repo-url&gt; SkillBuilderAgent
+cd SkillBuilderAgent
+npm install                 # cài dependencies (đã ghim promptfoo 0.127.0)
+npm run build               # tsup → dist/{core,adapters,cli} + .d.ts
+npm test                    # 345 test, không cần mạng hay claude CLI
+node dist/cli/bin.js doctor # kiểm tra môi trường</code></pre>
+      <p class="small">
+        <code>doctor</code> trả exit <code>0</code> khi mọi mục <b>required</b> đạt; mục <b>warning</b>
+        (MCP, skill-creator, python, CODEOWNERS, user-level skills) chỉ cảnh báo.
+      </p>
+
+      <h3>7.2 Có lệnh <code>skillbuilder</code> trong PATH</h3>
+      <div class="grid g2">
+        <div class="card">
+          <h4>Cách A — <code>npm link</code> (khuyến nghị)</h4>
+          <pre><code>npm link
+skillbuilder --version   # 0.1.0
+which skillbuilder       # trỏ tới dist/cli/bin.js</code></pre>
+          <p class="small">Gỡ bằng <code>npm unlink -g skillbuilder</code>.</p>
+        </div>
+        <div class="card">
+          <h4>Cách B — alias / gọi trực tiếp</h4>
+          <pre><code>alias skillbuilder="node $PWD/dist/cli/bin.js"
+# hoặc
+node dist/cli/bin.js plan --source ./docs --json</code></pre>
+          <p class="small">Phù hợp khi không muốn đụng tới prefix npm toàn cục.</p>
+        </div>
+      </div>
+
+      <h3>7.3 Cài bộ skill + subagent cho Claude Code</h3>
+      <pre><code>skillbuilder agent install           # copy vào .claude/skills|agents/skillbuilder-build
+skillbuilder agent install --force   # ghi đè bản đã sửa tay
+skillbuilder agent install --json    # { installed: [...], skipped: [...] }</code></pre>
+      <p>
+        Sau khi cài, mở Claude Code trong thư mục dự án và gõ <code>/skillbuilder-build</code>. Agent sẽ dẫn bạn
+        qua vòng 6 bước ở mục 9 (vòng hội thoại). Lệnh không bao giờ ghi ra ngoài <code>.claude/</code>, và giữ nguyên bản đang có
+        nếu thiếu <code>--force</code>.
+      </p>
+
+      <h3>7.4 Cấu hình dự án</h3>
+      <pre><code>cp skillbuilder.config.example.json skillbuilder.config.json   # tuỳ chọn, mặc định vẫn chạy</code></pre>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Thứ tự ưu tiên</th><th>Nguồn</th><th>Ghi chú</th></tr></thead>
+        <tbody>
+          <tr><td>1 (cao nhất)</td><td>Cờ CLI (<code>--max-agent-calls</code>, <code>--model</code>, …)</td><td>Ghi đè mọi lớp dưới</td></tr>
+          <tr><td>2</td><td><code>GITHUB_TOKEN</code>, <code>GITHUB_API_URL</code></td><td>Chỉ dùng cho registry; biến <code>SKILLBUILDER_*</code> bị bỏ qua có chủ đích</td></tr>
+          <tr><td>3</td><td><code>skillbuilder.config.json</code></td><td>Schema Zod strict — khoá lạ bị từ chối kèm tên khoá</td></tr>
+          <tr><td>4</td><td>Giá trị mặc định trong mã</td><td><code>maxAgentCalls 100</code>, <code>passThreshold 0.7</code>, <code>maxIterations 5</code>, …</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="small">
+        Thư mục <code>.skillbuilder/</code> do tool tự tạo kèm <code>.gitignore</code> chứa <code>*</code>, nên run/artifact
+        không bao giờ lọt vào git. Không cần thêm gì vào <code>.gitignore</code> của bạn.
+      </p>
+
+      <h3>7.5 Xác minh cài đặt</h3>
+      <pre><code>skillbuilder doctor --json                 # bảng check required/warning
+skillbuilder plan --source ./docs --json   # chỉ đọc: không tạo run, không gọi agent
+skillbuilder --help                        # đủ 15 lệnh (11 V1 + plan, decide, agent, portal)</code></pre>
+      <div class="callout">
+        <div class="t">Vì sao bắt đầu bằng <code>plan</code></div>
+        <p><code>plan</code> không tạo <code>run-id</code>, không lock, không tiêu ngân sách — nó là cách an toàn nhất
+        để kiểm tra nguồn, cảnh báo (PDF scan, MCP đóng cổng) và ước tính số lượt gọi agent trước khi chạy thật.</p>
+      </div>
+
+      <h3>7.6 Kiểm chứng Phase 0 (cần <code>claude</code> đã đăng nhập)</h3>
+      <pre><code>npm run phase0 -- --dry-run   # chỉ kiểm tra cấu hình harness
+npm run phase0                # chạy thật: nhận biết kích hoạt ≥95%, JSON hợp lệ ≥90%,
+                              # cờ cô lập cấu hình user, truyền stdin
+                              # fixture đã redact ghi vào tests/fixtures/runner-events/claude/</code></pre>
+
+      <h3>7.7 Lệnh phát triển</h3>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Lệnh</th><th>Việc nó làm</th></tr></thead>
+        <tbody>
+          <tr><td><code>npm run typecheck</code></td><td><code>tsc --noEmit</code> trên <code>src</code>, <code>tests</code>, <code>scripts</code></td></tr>
+          <tr><td><code>npm run lint</code></td><td>ESLint + luật <code>no-restricted-imports</code> cưỡng chế ranh giới hexagonal</td></tr>
+          <tr><td><code>npm test</code></td><td>Toàn bộ 345 test / 43 file</td></tr>
+          <tr><td><code>npm run test:unit</code></td><td><code>tests/core</code> + <code>tests/adapters</code></td></tr>
+          <tr><td><code>npm run test:integration</code></td><td><code>tests/integration</code> (eval, build, registry, gateway)</td></tr>
+          <tr><td><code>npm run test:coverage</code></td><td>Ngưỡng nhánh 85% cho <code>src/core/**</code></td></tr>
+          <tr><td><code>npm run build</code></td><td>4 entry + <code>.d.ts</code>; subpath <code>skillbuilder/core</code>, <code>/adapters</code>, <code>/cli</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>7.8 Nâng cấp &amp; gỡ</h3>
+      <div class="grid g2">
+        <div class="card">
+          <h4>Nâng cấp</h4>
+          <pre><code>git pull
+npm install
+npm run build
+skillbuilder agent install --force</code></pre>
+        </div>
+        <div class="card">
+          <h4>Gỡ</h4>
+          <pre><code>npm unlink -g skillbuilder
+rm -rf .claude/skills/skillbuilder-build \
+       .claude/agents/skillbuilder-build.md</code></pre>
+          <p class="small">Dữ liệu run nằm trong <code>.skillbuilder/</code> — xoá bằng <code>skillbuilder clean --older-than 0 --yes</code>.</p>
+        </div>
+      </div>
+
+      <h3>7.9 Sự cố khi cài đặt</h3>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Triệu chứng</th><th>Nguyên nhân</th><th>Cách xử lý</th></tr></thead>
+        <tbody>
+          <tr><td><code>doctor</code> báo <code>claude-cli: fail</code></td><td><code>claude</code> chưa có trong PATH hoặc chưa đăng nhập</td><td>Cài Claude CLI, chạy <code>claude</code> một lần rồi <code>skillbuilder doctor</code></td></tr>
+          <tr><td><code>npm link</code> lỗi <code>EACCES</code></td><td>Prefix npm thuộc quyền root</td><td><code>npm config set prefix ~/.npm-global</code> rồi thêm vào <code>PATH</code></td></tr>
+          <tr><td><code>Unsupported engine</code> khi <code>npm install</code></td><td>Node &lt; 22</td><td>Nâng Node lên ≥ 22 (<code>nvm use 22</code>)</td></tr>
+          <tr><td><code>agent install</code> báo thiếu asset</td><td>Chạy ngoài bản checkout (không có <code>assets/claude</code>)</td><td>Chạy trong thư mục repo, hoặc copy thủ công từ <code>assets/claude/</code></td></tr>
+          <tr><td><code>plan</code> báo <code>ok: false</code></td><td>Đường dẫn nguồn sai, hoặc MCP khi cổng Phase 0 đóng</td><td>Đọc <code>sources[].warnings</code>; MCP thì xuất Markdown rồi truyền cục bộ</td></tr>
+          <tr><td>Dashboard treo trong CI</td><td>Không có TTY</td><td>Tự in bảng tĩnh — không cần cờ, chỉ cần đừng ép TTY giả</td></tr>
+          <tr><td><code>publish</code> báo <code>AUTH_ERROR</code></td><td>Thiếu token cho host đó</td><td><code>export GITHUB_TOKEN=…</code> hoặc <code>gh auth login --hostname &lt;host&gt;</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <!-- ================= 8 ================= -->
+    <section id="s8">
+      <h2>8. Workflow pipeline 6 giai đoạn</h2>
+      <p>
+        Pipeline chạy tuần tự <b>ingest → design → test-gen → eval → optimize → package</b>.
+        Bước <code>analyze</code> đã được gộp vào <code>design</code>; không còn artifact trung gian <code>02-*.json</code>/<code>03-*.json</code>.
+      </p>
+
+      <div class="diagram">
+        <div class="row">
+          <div class="box blue"><b>1 · ingest</b><span>connector · redact · budget</span></div>
+          <div class="arrow">→</div>
+          <div class="box blue"><b>2 · design</b><span>SkillAuthor.draft · validate</span></div>
+          <div class="arrow">→</div>
+          <div class="box blue"><b>3 · test-gen</b><span>3 loại case · split seed</span></div>
+          <div class="arrow">→</div>
+          <div class="box amber"><b>HITL?</b><span>--hitl-review → pause</span></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div class="arrow">▼</div>
+        </div>
+        <div class="row">
+          <div class="box green"><b>4 · eval</b><span>optimization set</span></div>
+          <div class="arrow">→</div>
+          <div class="box green"><b>5 · optimize</b><span>revise · sanitize · holdout ×1</span></div>
+          <div class="arrow">→</div>
+          <div class="box green"><b>6 · package</b><span>validate · design doc · install</span></div>
+          <div class="arrow">→</div>
+          <div class="box blue"><b>publish</b><span>PR lên registry</span></div>
+        </div>
+        <div class="cap">Hình 3 — Luồng <code>build</code>. <code>eval</code> độc lập (CUJ 5) chỉ chạy bước 3 → 4 rồi kết thúc.</div>
+      </div>
+
+      <h3>8.1 Bảng giai đoạn</h3>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>#</th><th>Giai đoạn</th><th>Đầu vào</th><th>Đầu ra</th><th>Gate / lỗi điển hình</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>1</td><td><b>ingest</b></td>
+            <td><code>--source</code> (đường dẫn hoặc <code>mcp:&lt;server&gt;:&lt;ref&gt;</code>)</td>
+            <td><code>01-sources/*.md</code>, <code>01-sources.bundle.json</code></td>
+            <td>URI không có connector → <code>CONFIG_INVALID</code>; bỏ hết nguồn sau cắt → <code>VALIDATION_ERROR</code></td>
+          </tr>
+          <tr>
+            <td>2</td><td><b>design</b></td>
+            <td><code>01-sources/*.md</code> (không đọc artifact trung gian)</td>
+            <td><code>runs/&lt;id&gt;/skill/</code>, <code>skillCreatorVersion</code></td>
+            <td>Validator fail (tên, description, secret, <code>allowed-tools</code>) → <code>VALIDATION_ERROR</code> + <code>ABORTED</code></td>
+          </tr>
+          <tr>
+            <td>3</td><td><b>test-gen</b></td>
+            <td>Nguồn (build) hoặc bản sao skill (eval)</td>
+            <td><code>04-eval.suite.yaml</code></td>
+            <td>Thiếu 1 trong 3 loại case → <code>SCHEMA_MISMATCH</code>; <code>--hitl-review</code> → <code>PAUSED_HITL</code> (exit 4)</td>
+          </tr>
+          <tr>
+            <td>4</td><td><b>eval</b></td>
+            <td>Suite + runner + LLM</td>
+            <td><code>eval.report.json</code>, <code>trigger-trace.json</code>, <code>transcripts/*.jsonl</code></td>
+            <td>Lỗi hạ tầng &gt; 10% <b>và</b> ≥ 2 case → <code>INFRA_ERROR</code>; vượt ngân sách → <code>BUDGET_EXCEEDED</code></td>
+          </tr>
+          <tr>
+            <td>5</td><td><b>optimize</b></td>
+            <td>Báo cáo tập <code>optimization</code></td>
+            <td><code>iterations/iter-NN/*</code>, <code>holdout.report.json</code>, <code>optimize.history.json</code></td>
+            <td>Holdout fail → <code>FAILED</code> (exit 1) + <code>optimize-report.md</code></td>
+          </tr>
+          <tr>
+            <td>6</td><td><b>package</b></td>
+            <td>Skill của vòng tốt nhất</td>
+            <td><code>SKILL_DESIGN.md</code>, <code>.claude/skills/&lt;name&gt;/</code></td>
+            <td>Chưa <code>PASSED</code> → <code>VALIDATION_ERROR</code>; đích đã tồn tại thiếu <code>--force</code> → giữ bản cũ, trả <code>skippedReason</code></td>
+          </tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>8.2 Xác nhận tác động — một lần mỗi lệnh</h3>
+      <p>Trước khi chạm agent/connector, orchestrator dựng <code>ImpactSummary</code> và gọi <code>confirm()</code> đúng một lần:</p>
+      <pre><code>Impact summary
+==============
+Working directory: /repo
+Allowed tools: Skill, Read, Glob, Grep
+Estimated agent calls: 280
+Estimated cost: not estimated
+Scripts:
+  (none)</code></pre>
+      <div class="grid g2">
+        <div class="callout ok">
+          <div class="t"><code>--yes</code> được phép bỏ qua khi</div>
+          <p>Skill không có <code>scripts/</code> và không có script do AI sinh. Đây là trường hợp phổ biến nhờ mặc định tắt sinh script.</p>
+        </div>
+        <div class="callout danger">
+          <div class="t"><code>--yes</code> KHÔNG được phép bỏ qua khi</div>
+          <p>Có tệp <code>scripts/</code> với <code>aiGenerated: true</code>. Hệ thống luôn hỏi lại, và từ chối nếu không có TTY.</p>
+        </div>
+      </div>
+
+      <h3>8.3 Kiểm định chuẩn <code>agentskills.io</code></h3>
+      <table>
+        <thead><tr><th>Luật</th><th>Mức</th><th>Điều kiện</th></tr></thead>
+        <tbody>
+          <tr><td><code>skill-md-exists</code></td><td>error</td><td>Có <code>SKILL.md</code> ở gốc thư mục skill</td></tr>
+          <tr><td><code>frontmatter-valid</code></td><td>error</td><td>Bắt đầu bằng khối YAML <code>---</code> hợp lệ</td></tr>
+          <tr><td><code>name-format</code></td><td>error</td><td>kebab-case, ≤ 64 ký tự</td></tr>
+          <tr><td><code>name-matches-dir</code></td><td>error</td><td><code>frontmatter.name</code> trùng tên thư mục (miễn cho container <code>runs/&lt;id&gt;/skill</code>)</td></tr>
+          <tr><td><code>description-required</code></td><td>error</td><td>Chuỗi không rỗng sau <code>trim()</code></td></tr>
+          <tr><td><code>allowed-tools-forbidden</code></td><td>error*</td><td>Chỉ khi <code>forbidAllowedTools</code> (skill do build sinh)</td></tr>
+          <tr><td><code>no-secrets</code></td><td>error</td><td>Không tệp nào còn secret sau redaction</td></tr>
+          <tr><td><code>body-line-limit</code></td><td>warning</td><td>Thân <code>SKILL.md</code> &gt; 500 dòng</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+      <h3 id="s8-4">8.4 Luồng <code>eval</code> độc lập (CUJ 5)</h3>
+      <p>
+        <code>eval</code> dùng chung <code>EvalStage</code> với pipeline <code>build</code> nhưng chạy ở chế độ
+        <b>standalone</b>: chấm <code>set = all</code> một lần, sao chép skill trước khi chạm agent, và kết thúc ngay —
+        không optimize, không package, kể cả khi <code>resume</code>.
+      </p>
+
+      <figure class="diagram">
+        <svg class="flow" viewBox="0 0 980 740" role="img" aria-label="Sơ đồ luồng eval độc lập">
+          <defs>
+            <marker id="mk-eval" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#5eb0ef"/>
+            </marker>
+            <marker id="mk-eval-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#93a1b1"/>
+            </marker>
+          </defs>
+
+          <g class="node blue">
+            <rect x="270" y="14" width="440" height="46" rx="8"/>
+            <text x="490" y="42" text-anchor="middle">skillbuilder eval &lt;skill-dir&gt; [--suite f] [--hitl-review]</text>
+          </g>
+          <path class="edge" d="M490,60 L490,76" marker-end="url(#mk-eval)"/>
+
+          <g class="node blue">
+            <rect x="270" y="76" width="440" height="46" rx="8"/>
+            <text x="490" y="104" text-anchor="middle">ImpactConfirmer.confirm(summary)</text>
+          </g>
+          <g class="node red">
+            <rect x="740" y="76" width="220" height="46" rx="8"/>
+            <text x="850" y="96" text-anchor="middle">từ chối / non-TTY</text>
+            <text class="sub" x="850" y="112" text-anchor="middle">ABORTED · exit 2</text>
+          </g>
+          <path class="edge muted" d="M710,99 L740,99" marker-end="url(#mk-eval-muted)"/>
+          <path class="edge" d="M490,122 L490,138" marker-end="url(#mk-eval)"/>
+
+          <g class="node blue">
+            <rect x="270" y="138" width="440" height="46" rx="8"/>
+            <text x="490" y="166" text-anchor="middle">copy skill → runs/&lt;run-id&gt;/skill</text>
+          </g>
+          <text class="note" x="740" y="166">thư mục gốc không bị sửa</text>
+          <path class="edge" d="M490,184 L490,200" marker-end="url(#mk-eval)"/>
+
+          <g class="node blue">
+            <rect x="270" y="200" width="440" height="46" rx="8"/>
+            <text x="490" y="228" text-anchor="middle">EvalStage · set = all (không chia tập)</text>
+          </g>
+          <text class="note" x="740" y="216">không có --suite → test-gen</text>
+          <text class="note" x="740" y="232">sinh 04-eval.suite.yaml trước</text>
+          <g class="node amber">
+            <rect x="740" y="242" width="220" height="46" rx="8"/>
+            <text x="850" y="262" text-anchor="middle">--hitl-review</text>
+            <text class="sub" x="850" y="278" text-anchor="middle">PAUSED_HITL · exit 4</text>
+          </g>
+
+          <path class="edge" d="M490,246 L490,262" marker-end="url(#mk-eval)"/>
+          <rect class="group" x="110" y="262" width="750" height="152" rx="12"/>
+          <text class="grouplabel" x="130" y="284">LẶP: MỖI CASE × REPEATS</text>
+
+          <g class="node green">
+            <rect x="140" y="310" width="200" height="60" rx="8"/>
+            <text x="240" y="336" text-anchor="middle">with-skill arm</text>
+            <text class="sub" x="240" y="354" text-anchor="middle">Skill + Read/Glob/Grep</text>
+          </g>
+          <g class="node blue">
+            <rect x="390" y="310" width="230" height="60" rx="8"/>
+            <text x="505" y="336" text-anchor="middle">no-skill arm</text>
+            <text class="sub" x="505" y="354" text-anchor="middle">chỉ quality · baseline cache</text>
+          </g>
+          <g class="node green">
+            <rect x="670" y="310" width="200" height="60" rx="8"/>
+            <text x="770" y="336" text-anchor="middle">judge-pairwise</text>
+            <text class="sub" x="770" y="354" text-anchor="middle">A/B xáo theo seed</text>
+          </g>
+          <path class="edge" d="M340,340 L390,340" marker-end="url(#mk-eval)"/>
+          <path class="edge" d="M620,340 L670,340" marker-end="url(#mk-eval)"/>
+          <text class="note" x="130" y="398">trigger-* bỏ nhánh no-skill · with-skill quá giờ = thua 0, không tốn lượt judge</text>
+
+          <path class="edge" d="M490,414 L490,430" marker-end="url(#mk-eval)"/>
+
+          <g class="node green">
+            <rect x="270" y="430" width="440" height="46" rx="8"/>
+            <text x="490" y="458" text-anchor="middle">computeEvalReport() · F1 + win rate + score</text>
+          </g>
+          <path class="edge" d="M490,476 L490,492" marker-end="url(#mk-eval)"/>
+
+          <g class="node blue">
+            <rect x="250" y="492" width="480" height="46" rx="8"/>
+            <text x="490" y="520" text-anchor="middle">redact → eval.report.json · trigger-trace · transcripts</text>
+          </g>
+          <path class="edge" d="M490,538 L490,552" marker-end="url(#mk-eval)"/>
+
+          <g class="node amber">
+            <polygon points="490,552 650,586 490,620 330,586"/>
+            <text x="490" y="591" text-anchor="middle">lỗi hạ tầng &gt; 10%</text>
+          </g>
+          <g class="node red">
+            <rect x="710" y="563" width="250" height="46" rx="8"/>
+            <text x="835" y="583" text-anchor="middle">và ≥ 2 case lỗi</text>
+            <text class="sub" x="835" y="599" text-anchor="middle">INFRA_ERROR · exit 2</text>
+          </g>
+          <path class="edge muted" d="M650,586 L710,586" marker-end="url(#mk-eval-muted)"/>
+          <path class="edge ok" d="M490,620 L490,636" marker-end="url(#mk-eval)"/>
+
+          <g class="node green">
+            <polygon points="490,636 600,668 490,700 380,668"/>
+            <text x="490" y="673" text-anchor="middle">passed?</text>
+          </g>
+          <g class="node red">
+            <rect x="140" y="645" width="200" height="46" rx="8"/>
+            <text x="240" y="673" text-anchor="middle">FAILED · exit 1</text>
+          </g>
+          <g class="node green">
+            <rect x="640" y="645" width="200" height="46" rx="8"/>
+            <text x="740" y="673" text-anchor="middle">PASSED · exit 0</text>
+          </g>
+          <path class="edge bad" d="M380,668 L340,668" marker-end="url(#mk-eval)"/>
+          <path class="edge ok" d="M600,668 L640,668" marker-end="url(#mk-eval)"/>
+        </svg>
+        <div class="cap">Hình 4 — Luồng <code>eval</code> độc lập. Không có nhánh nào dẫn tới <code>optimize</code> hoặc <code>package</code>.</div>
+      </figure>
+
+      <details>
+        <summary class="small">Mã Mermaid của sơ đồ trên (dán vào công cụ render Mermaid)</summary>
+<pre><code>flowchart TD
+  A["skillbuilder eval &lt;skill-dir&gt;"] --> B["ImpactConfirmer.confirm()"]
+  B -->|"từ chối / non-TTY"| B2["ABORTED · exit 2"]
+  B --> C["copy skill → runs/&lt;id&gt;/skill"]
+  C --> G["EvalStage · set = all"]
+  G -.->|"không có --suite"| TG["test-gen → 04-eval.suite.yaml"]
+  G -.->|"--hitl-review"| H["PAUSED_HITL · exit 4"]
+  G --> LOOP
+  subgraph LOOP["LẶP: mỗi case × repeats"]
+    W["with-skill arm"] --> NS["no-skill arm · baseline cache"]
+    NS --> J["judge-pairwise · A/B xáo theo seed"]
+  end
+  LOOP --> SC["computeEvalReport()"]
+  SC --> ART["redact → eval.report.json · trigger-trace · transcripts"]
+  ART --> INF{"lỗi hạ tầng > 10% và ≥ 2 case?"}
+  INF -->|có| INF2["INFRA_ERROR · exit 2"]
+  INF -->|không| P{"passed?"}
+  P -->|không| F["FAILED · exit 1"]
+  P -->|có| S["PASSED · exit 0"]</code></pre>
+      </details>
+
+      <h3 id="s8-5">8.5 Luồng <code>publish</code></h3>
+      <p>
+        <code>publish</code> là chuỗi kiểm tra <b>fail-fast</b> trước khi chạm mạng, rồi một chuỗi Git Data API
+        nguyên tử: blob → tree (kèm xoá tệp thừa) → commit → branch → PR. Không push thẳng nhánh chính, không tạo tag.
+      </p>
+
+      <figure class="diagram">
+        <svg class="flow" viewBox="0 0 980 900" role="img" aria-label="Sơ đồ luồng publish">
+          <defs>
+            <marker id="mk-pub" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#5eb0ef"/>
+            </marker>
+            <marker id="mk-pub-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#93a1b1"/>
+            </marker>
+          </defs>
+
+          <g class="node blue">
+            <rect x="260" y="14" width="460" height="46" rx="8"/>
+            <text x="490" y="42" text-anchor="middle">skillbuilder publish &lt;run-id&gt; [--bump] [--repo]</text>
+          </g>
+          <path class="edge" d="M490,60 L490,86" marker-end="url(#mk-pub)"/>
+
+          <g class="node amber">
+            <polygon points="490,86 660,120 490,154 320,120"/>
+            <text x="490" y="125" text-anchor="middle">state === PASSED?</text>
+          </g>
+          <g class="node red">
+            <rect x="720" y="97" width="240" height="46" rx="8"/>
+            <text x="840" y="125" text-anchor="middle">exit 2 · chưa PASSED</text>
+          </g>
+          <path class="edge bad" d="M660,120 L720,120" marker-end="url(#mk-pub)"/>
+          <path class="edge" d="M490,154 L490,170" marker-end="url(#mk-pub)"/>
+
+          <g class="node blue">
+            <rect x="220" y="170" width="540" height="46" rx="8"/>
+            <text x="490" y="198" text-anchor="middle">đọc holdout.report.json · hoặc iter-00/eval.report.json</text>
+          </g>
+          <path class="edge" d="M490,216 L490,242" marker-end="url(#mk-pub)"/>
+
+          <g class="node amber">
+            <polygon points="490,242 670,276 490,310 310,276"/>
+            <text x="490" y="281" text-anchor="middle">báo cáo hợp lệ?</text>
+          </g>
+          <g class="node red">
+            <rect x="720" y="253" width="240" height="46" rx="8"/>
+            <text x="840" y="281" text-anchor="middle">exit 2 · thiếu báo cáo</text>
+          </g>
+          <path class="edge bad" d="M670,276 L720,276" marker-end="url(#mk-pub)"/>
+          <path class="edge" d="M490,310 L490,326" marker-end="url(#mk-pub)"/>
+
+          <g class="node blue">
+            <rect x="200" y="326" width="580" height="46" rx="8"/>
+            <text x="490" y="354" text-anchor="middle">validate skill · no-secrets · cấm allowed-tools</text>
+          </g>
+          <path class="edge" d="M490,372 L490,388" marker-end="url(#mk-pub)"/>
+
+          <g class="node amber">
+            <polygon points="490,388 640,420 490,452 340,420"/>
+            <text x="490" y="425" text-anchor="middle">hợp lệ?</text>
+          </g>
+          <g class="node red">
+            <rect x="700" y="397" width="260" height="46" rx="8"/>
+            <text x="830" y="417" text-anchor="middle">SECRET_DETECTED</text>
+            <text class="sub" x="830" y="433" text-anchor="middle">exit 2 · registry không được gọi</text>
+          </g>
+          <path class="edge bad" d="M640,420 L700,420" marker-end="url(#mk-pub)"/>
+
+          <path class="edge" d="M490,452 L490,468" marker-end="url(#mk-pub)"/>
+          <g class="node blue">
+            <rect x="160" y="468" width="660" height="46" rx="8"/>
+            <text x="490" y="496" text-anchor="middle">SKILL_DESIGN.md (đọc/sinh) · optimize.history · provenance</text>
+          </g>
+          <path class="edge" d="M490,514 L490,530" marker-end="url(#mk-pub)"/>
+
+          <g class="node green">
+            <rect x="220" y="530" width="540" height="46" rx="8"/>
+            <text x="490" y="558" text-anchor="middle">newVersion = bumpSemver(manifest trên nhánh chính)</text>
+          </g>
+          <path class="edge" d="M490,576 L490,592" marker-end="url(#mk-pub)"/>
+
+          <g class="node green">
+            <rect x="200" y="592" width="580" height="46" rx="8"/>
+            <text x="490" y="620" text-anchor="middle">createBlob · skill files + manifest (history += entry)</text>
+          </g>
+          <path class="edge" d="M490,638 L490,654" marker-end="url(#mk-pub)"/>
+
+          <g class="node green">
+            <rect x="180" y="654" width="620" height="46" rx="8"/>
+            <text x="490" y="682" text-anchor="middle">createTree(base_tree, entries, sha:null cho tệp thừa)</text>
+          </g>
+          <text class="note" x="815" y="670">không ghi ngoài</text>
+          <text class="note" x="815" y="686">skills/&lt;name&gt;/</text>
+          <path class="edge" d="M490,700 L490,716" marker-end="url(#mk-pub)"/>
+
+          <g class="node green">
+            <rect x="180" y="716" width="620" height="46" rx="8"/>
+            <text x="490" y="744" text-anchor="middle">createCommit(parents:[head]) → createRef(publish-…)</text>
+          </g>
+          <text class="note" x="815" y="744">không tạo Git tag</text>
+          <path class="edge" d="M490,762 L490,778" marker-end="url(#mk-pub)"/>
+
+          <g class="node blue">
+            <rect x="170" y="778" width="640" height="46" rx="8"/>
+            <text x="490" y="806" text-anchor="middle">pulls.create · body (+ cảnh báo onlyGeneratedTests)</text>
+          </g>
+          <path class="edge ok" d="M490,824 L490,840" marker-end="url(#mk-pub)"/>
+
+          <g class="node green">
+            <rect x="280" y="840" width="420" height="46" rx="8"/>
+            <text x="490" y="868" text-anchor="middle">in prUrl + version → exit 0</text>
+          </g>
+        </svg>
+        <div class="cap">Hình 5 — Luồng <code>publish</code>. Mọi nhánh lỗi dừng <b>trước</b> khi tạo blob, nên không sinh PR rác.</div>
+      </figure>
+
+      <details>
+        <summary class="small">Mã Mermaid của sơ đồ trên (dán vào công cụ render Mermaid)</summary>
+<pre><code>flowchart TD
+  A["skillbuilder publish &lt;run-id&gt;"] --> B{"state === PASSED?"}
+  B -->|không| B2["exit 2"]
+  B -->|có| C["đọc holdout.report.json / iter-00/eval.report.json"]
+  C --> D{"báo cáo hợp lệ?"}
+  D -->|không| D2["exit 2"]
+  D -->|có| E["validate skill · no-secrets · cấm allowed-tools"]
+  E --> F{"hợp lệ?"}
+  F -->|không| F2["SECRET_DETECTED · exit 2"]
+  F -->|có| G["SKILL_DESIGN.md · optimize.history · provenance"]
+  G --> H["newVersion = bumpSemver()"]
+  H --> I["createBlob · skill files + manifest"]
+  I --> J["createTree(base_tree, entries, sha:null)"]
+  J --> K["createCommit → createRef(publish-…)"]
+  K --> L["pulls.create (+ onlyGeneratedTests warning)"]
+  L --> M["in prUrl + version → exit 0"]</code></pre>
+      </details>
+
+    <!-- ================= 9 ================= -->
+    <section id="s9">
+      <h2>9. Cổng tương tác (<code>interactive-gateway</code>)</h2>
+      <p>
+        Trước đây người dùng chỉ chạm pipeline ở hai điểm: bảng <code>ImpactSummary</code> (yes/no) và điểm dừng
+        <code>PAUSED_HITL</code>. Không có chỗ để nói <i>vì sao</i> muốn khác, không xem được kế hoạch trước khi tốn
+        ngân sách, và không có dấu vết ai đã duyệt cái gì. <b>Cổng tương tác</b> bịt khoảng trống đó bằng một bộ
+        <b>skill + subagent chạy trực tiếp trong Claude Code</b>, giao tiếp với CLI qua hai hợp đồng có schema:
+        <code>plan --json</code> (chỉ đọc) và <code>--decisions &lt;file&gt;</code> (quyết định đã chốt).
+      </p>
+
+      <div class="grid g3">
+        <div class="card">
+          <h4>Trước khi chạy</h4>
+          <p><code>plan</code> phân loại nguồn, nêu cảnh báo (PDF scan, MCP đóng cổng), ước tính lượt gọi agent và
+          soạn <code>questions[]</code>. Không tạo run, không lock, không gọi agent.</p>
+        </div>
+        <div class="card">
+          <h4>Trong khi chạy</h4>
+          <p><code>PAUSED_HITL</code> (exit 4) và xác nhận script vẫn là của con người; agent chỉ ghi nhận bằng
+          <code>decide</code> rồi gọi <code>resume</code> theo ý người dùng.</p>
+        </div>
+        <div class="card">
+          <h4>Sau khi chạy</h4>
+          <p><code>decide --decision publish|hold|rollback</code> ghi quyết định hậu kiểm trước khi agent gọi
+          <code>publish</code>; mọi bước nằm trong <code>interaction.json</code> của run.</p>
+        </div>
+      </div>
+
+      <h3>9.1 Vòng hội thoại</h3>
+      <figure class="diagram">
+        <svg class="flow" viewBox="0 0 980 620" role="img" aria-label="Sơ đồ tuần tự vòng hội thoại giữa người dùng, agent Claude Code và CLI">
+          <defs>
+            <marker id="mk-seq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#5eb0ef"/>
+            </marker>
+            <marker id="mk-seq-dash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#93a1b1"/>
+            </marker>
+          </defs>
+
+          <!-- actors -->
+          <g class="node blue">
+            <rect x="30" y="20" width="180" height="46" rx="8"/>
+            <text x="120" y="48" text-anchor="middle">Người dùng</text>
+          </g>
+          <g class="node green">
+            <rect x="320" y="20" width="180" height="46" rx="8"/>
+            <text x="410" y="42" text-anchor="middle">Claude Code</text>
+            <text class="sub" x="410" y="58" text-anchor="middle">skill + subagent</text>
+          </g>
+          <g class="node blue">
+            <rect x="700" y="20" width="210" height="46" rx="8"/>
+            <text x="805" y="48" text-anchor="middle">CLI skillbuilder</text>
+          </g>
+
+          <!-- lifelines -->
+          <path class="edge muted" d="M120,66 L120,600"/>
+          <path class="edge muted" d="M410,66 L410,600"/>
+          <path class="edge muted" d="M805,66 L805,600"/>
+
+          <!-- messages -->
+          <path class="edge" d="M120,110 L405,110" marker-end="url(#mk-seq)"/>
+          <text class="note" x="128" y="103">yêu cầu: mục tiêu, nguồn, có duyệt bộ test?</text>
+
+          <path class="edge" d="M410,150 L800,150" marker-end="url(#mk-seq)"/>
+          <text class="note" x="418" y="143">plan --source … --name … --hitl-review --json</text>
+
+          <path class="edge muted" d="M805,190 L415,190" marker-end="url(#mk-seq-dash)"/>
+          <text class="note" x="418" y="183">plan {planId, sources, impact, questions[]}</text>
+
+          <path class="edge" d="M410,230 L125,230" marker-end="url(#mk-seq)"/>
+          <text class="note" x="133" y="223">trình bày kế hoạch + từng câu hỏi cần chốt</text>
+
+          <path class="edge" d="M120,270 L405,270" marker-end="url(#mk-seq)"/>
+          <text class="note" x="128" y="263">đồng ý / điều chỉnh nguồn, tên, cờ</text>
+
+          <path class="edge" d="M410,310 L800,310" marker-end="url(#mk-seq)"/>
+          <text class="note" x="418" y="303">ghi decisions.json · build --decisions</text>
+
+          <path class="edge muted" d="M805,350 L415,350" marker-end="url(#mk-seq-dash)"/>
+          <text class="note" x="418" y="343">exit 4 · PAUSED_HITL + 04-eval.suite.yaml</text>
+
+          <path class="edge" d="M410,390 L125,390" marker-end="url(#mk-seq)"/>
+          <text class="note" x="133" y="383">tóm tắt case, hỏi thêm/sửa case nào</text>
+
+          <path class="edge" d="M410,430 L800,430" marker-end="url(#mk-seq)"/>
+          <text class="note" x="418" y="423">decide approve · resume --decisions</text>
+
+          <path class="edge muted" d="M805,470 L415,470" marker-end="url(#mk-seq-dash)"/>
+          <text class="note" x="418" y="463">exit 0 · score, triggerF1, qualityWinRate</text>
+
+          <path class="edge" d="M410,510 L125,510" marker-end="url(#mk-seq)"/>
+          <text class="note" x="133" y="503">publish hay giữ lại?</text>
+
+          <path class="edge" d="M410,550 L800,550" marker-end="url(#mk-seq)"/>
+          <text class="note" x="418" y="543">decide publish · publish &lt;run-id&gt;</text>
+
+          <path class="edge muted" d="M805,585 L415,585" marker-end="url(#mk-seq-dash)"/>
+          <text class="note" x="418" y="578">prUrl + version (hoặc lý do dừng)</text>
+        </svg>
+        <div class="cap">Hình 6 — Vòng hội thoại 6 bước. Mũi tên nét đứt là phản hồi/JSON; mỗi mốc đều được ghi vào <code>interaction.json</code> (request, plan, decisions, confirmations, postRun).</div>
+      </figure>
+
+      <details>
+        <summary class="small">Mã Mermaid của sơ đồ trên (dán vào công cụ render Mermaid)</summary>
+<pre><code>sequenceDiagram
+  autonumber
+  actor U as Người dùng
+  participant A as Claude Code (skill+subagent)
+  participant C as CLI skillbuilder
+  U->>A: mục tiêu, nguồn, có duyệt bộ test?
+  A->>C: plan --source … --json
+  C-->>A: plan {planId, sources, impact, questions}
+  A->>U: trình bày kế hoạch + câu hỏi
+  U->>A: đồng ý / điều chỉnh
+  A->>C: decisions.json · build --decisions
+  C-->>A: exit 4 · PAUSED_HITL + suite
+  A->>U: duyệt bộ test?
+  A->>C: decide approve · resume
+  C-->>A: exit 0 · score
+  A->>U: publish?
+  A->>C: decide publish · publish run-id
+  C-->>A: prUrl + version</code></pre>
+      </details>
+
+      <h3>9.2 Ba lệnh mới + một cờ</h3>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Lệnh</th><th>Cờ</th><th>Hành vi</th><th>Exit</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>plan</code></td>
+            <td><code>--source &lt;uri...&gt;</code>, <code>--name</code>, <code>--hitl-review</code>, <code>--allow-scripts</code>, <code>--yes</code>, <code>--json</code></td>
+            <td>Kế hoạch chỉ đọc: phân loại nguồn, cảnh báo, <code>impact</code>, <code>questions[]</code>, <code>planId</code></td>
+            <td>0; 2 khi thiếu nguồn</td>
+          </tr>
+          <tr>
+            <td><code>decide &lt;run-id&gt;</code></td>
+            <td><code>--decision approve|reject|hold|publish|rollback</code>, <code>--note</code>, <code>--actor</code>, <code>--json</code></td>
+            <td>Ghi <code>postRun</code> + một confirmation vào <code>interaction.json</code>; <b>không</b> tự chạy publish/resume</td>
+            <td>0; 2 khi run không tồn tại hoặc quyết định sai</td>
+          </tr>
+          <tr>
+            <td><code>agent install</code></td>
+            <td><code>--force</code>, <code>--json</code></td>
+            <td>Copy skill + subagent vào <code>.claude/skills|agents/skillbuilder-build</code>; không ghi đè nếu thiếu <code>--force</code></td>
+            <td>0; 2 khi thiếu asset</td>
+          </tr>
+          <tr>
+            <td><code>build</code> / <code>eval</code> / <code>resume</code></td>
+            <td><code>--decisions &lt;file&gt;</code>, <code>--strict-plan</code></td>
+            <td>Áp quyết định đã chốt; <code>build</code> chấp nhận nguồn từ decisions khi không có <code>--source</code></td>
+            <td>như bảng trạng thái hiện có</td>
+          </tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>9.3 Quy tắc hợp nhất quyết định</h3>
+      <table>
+        <thead><tr><th>Tình huống</th><th>Kết quả</th><th>Dấu vết</th></tr></thead>
+        <tbody>
+          <tr><td>Cờ CLI và <code>decisions</code> cùng có giá trị khác nhau</td><td><b>Cờ CLI thắng</b></td><td>Một mục <code>changes[]</code>: <code>from</code> → <code>to</code></td></tr>
+          <tr><td><code>decisions.sources</code> có, CLI không <code>--source</code></td><td>Dùng danh sách nguồn của tệp</td><td><code>decisions</code> trong record</td></tr>
+          <tr><td><code>decisions.planId</code> lệch kế hoạch hiện tại</td><td>Cảnh báo và vẫn chạy</td><td><code>changes[]</code> field <code>planId</code></td></tr>
+          <tr><td>Như trên nhưng có <code>--strict-plan</code></td><td><code>CONFIG_INVALID</code> (exit 2), không tạo run</td><td>—</td></tr>
+          <tr><td><code>flags.autoApprove: true</code> và skill có <code>scripts/</code></td><td><b>Không</b> bỏ qua; vẫn cần TTY confirm</td><td><code>confirmations[]</code> kind <code>scripts</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>9.4 <code>interaction.json</code> — bản ghi kiểm toán</h3>
+      <p class="small">Nằm trong <code>runs/&lt;run-id&gt;/interaction.json</code>, <code>schema_version: "1.0"</code>, ghi nguyên tử qua <code>StateStore</code>, redact trước khi lưu, và đọc được bằng <code>status &lt;run-id&gt; --json</code>.</p>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Trường</th><th>Nội dung</th></tr></thead>
+        <tbody>
+          <tr><td><code>request</code></td><td><code>{ text, source: "cli" | "agent", at }</code> — yêu cầu gốc của người dùng</td></tr>
+          <tr><td><code>plan</code></td><td>Snapshot <code>InteractionPlan</code> tại thời điểm chạy (kể cả <code>planId</code>, cảnh báo, impact)</td></tr>
+          <tr><td><code>decisions</code></td><td>Tệp <code>decisions.json</code> đã dùng (skillName, sources, flags, answers, notes)</td></tr>
+          <tr><td><code>changes[]</code></td><td>Các lần cờ CLI ghi đè quyết định, kèm lý do ngắn</td></tr>
+          <tr><td><code>confirmations[]</code></td><td><code>{ at, kind: impact|scripts|hitl|post-run, approved, note }</code> — kể cả lần bị từ chối</td></tr>
+          <tr><td><code>postRun</code></td><td><code>{ decision, note, actor, at }</code> — quyết định publish/hold/rollback sau khi xem điểm</td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <div class="grid g2">
+        <div class="callout ok">
+          <div class="t">Ranh giới an toàn của bộ skill/agent</div>
+          <p>Agent chỉ được chạy <code>skillbuilder …</code>; không sửa <code>manifest.json</code>, <code>04-eval.suite.yaml</code>,
+          <code>interaction.json</code> hay bất kỳ artifact nào; không thêm <code>--yes</code> khi kế hoạch có
+          <code>allowScripts</code>; không gọi <code>publish</code> khi chưa có <code>decide --decision publish</code>.</p>
+        </div>
+        <div class="callout warn">
+          <div class="t">Mức độ xác minh</div>
+          <p>Đã có test đơn vị + tích hợp chạy trọn <code>plan → decisions → build (exit 4) → decide → resume → status</code>.
+          Bộ skill/subagent <b>chưa</b> được chạy trong một phiên Claude Code thật, nên phần diễn giải hội thoại vẫn là chưa xác nhận.</p>
+        </div>
+      </div>
+
+      <h3>9.5 Ví dụ một phiên</h3>
+      <pre><code>$ skillbuilder plan --source ./docs/sop --name sop-onboarding --hitl-review --json
+{
+  "planId": "ba12ed27a2a08b54f0cbd0d34c767c46",
+  "ok": true,
+  "skillName": "sop-onboarding",
+  "flags": { "hitlReview": true, "autoApprove": false, ... },
+  "sources": [{ "uri": "./docs/sop", "kind": "directory", "exists": true }],
+  "impact": { "estimatedAgentCalls": 280, "estimatedCostUsd": null },
+  "questions": ["PDF ảnh scan không có lớp chữ sẽ bị bỏ vào droppedItems (không OCR)."]
+}
+
+$ skillbuilder build --decisions .skillbuilder/decisions.json --json
+{ "runId": "20261213-093012-a1b2c3", "state": "PAUSED_HITL", ... }   # exit 4
+
+$ skillbuilder decide 20261213-093012-a1b2c3 --decision approve --note "đã thêm 3 case dự án"
+$ skillbuilder resume 20261213-093012-a1b2c3 --decisions .skillbuilder/decisions.json
+run 20261213-093012-a1b2c3: PASSED                                   # exit 0
+
+$ skillbuilder decide 20261213-093012-a1b2c3 --decision publish --note "điểm đạt"
+$ skillbuilder publish 20261213-093012-a1b2c3 --repo org/skills-registry</code></pre>
+    </section>
+
+    <!-- ================= 10 ================= -->
+    <section id="s10">
+      <h2>10. Portal web cho người phi kỹ thuật</h2>
+      <p>
+        PM/Comtor không đọc được <code>manifest.json</code> và không biết build đang ở giai đoạn nào. Portal lấp khoảng
+        trống đó bằng một trang local mở bằng <code>skillbuilder portal</code> (hoặc <code>/skillbuilder-portal</code> trong
+        Claude Code): quản lý mô tả nghiệp vụ của skill, xem trước bộ tài liệu sẽ phát hành, chạy và theo dõi pipeline.
+      </p>
+
+      <div class="grid g3">
+        <div class="card">
+          <h4>Quản lý nghiệp vụ</h4>
+          <p>Tên, mô tả, chức năng, cấu trúc, hướng dẫn sử dụng, đối tượng dùng — lưu tại
+          <code>.skillbuilder/portal/skills/&lt;name&gt;.json</code>, tách khỏi frontmatter kỹ thuật.</p>
+        </div>
+        <div class="card">
+          <h4>Tài liệu đi kèm</h4>
+          <p>Khi build, sinh <code>USAGE.md</code>, <code>FUNCTIONS.md</code>, <code>STRUCTURE.md</code> trong
+          <code>runs/&lt;id&gt;/docs/</code> và chèn vào mô tả PR khi publish.</p>
+        </div>
+        <div class="card">
+          <h4>Chạy &amp; theo dõi</h4>
+          <p>Xem kế hoạch, bắt đầu build, resume khi dừng HITL, ghi quyết định, publish — kèm tiến trình 6 giai đoạn
+          qua SSE.</p>
+        </div>
+      </div>
+
+      <h3>10.1 Giao diện: từ ba khung sang hồ sơ bốn tab</h3>
+      <figure class="diagram">
+        <svg class="flow" viewBox="0 0 980 520" role="img" aria-label="Bố cục ba khung của portal">
+          <defs>
+            <marker id="mk-portal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#5eb0ef"/>
+            </marker>
+          </defs>
+
+          <!-- window chrome -->
+          <rect x="10" y="10" width="960" height="500" rx="10" fill="#121820" stroke="#26303c"/>
+          <circle cx="30" cy="28" r="4" fill="#f2685f"/>
+          <circle cx="44" cy="28" r="4" fill="#f0b429"/>
+          <circle cx="58" cy="28" r="4" fill="#69d3a7"/>
+          <text class="note" x="78" y="33">SkillBuilder Portal · http://127.0.0.1:4173/?token=…</text>
+          <line x1="10" y1="46" x2="970" y2="46" stroke="#26303c"/>
+
+          <!-- panel 1: list -->
+          <rect x="22" y="58" width="250" height="440" rx="8" fill="#1b222b" stroke="#26303c"/>
+          <text x="36" y="80" fill="#e6edf3" font-size="13">Skill</text>
+          <rect x="196" y="66" width="62" height="20" rx="6" fill="rgba(94,176,239,.16)" stroke="#5eb0ef"/>
+          <text x="227" y="80" fill="#e6edf3" font-size="10" text-anchor="middle">+ Skill mới</text>
+
+          <rect x="34" y="96" width="226" height="58" rx="6" fill="#151a21" stroke="#5eb0ef"/>
+          <text x="44" y="114" fill="#e6edf3" font-size="11">sop-onboarding</text>
+          <text x="44" y="130" fill="#93a1b1" font-size="10">Quy trình onboarding cho BrSE</text>
+          <text x="44" y="145" fill="#93a1b1" font-size="9">cập nhật 12-13 09:40 · đã cài</text>
+
+          <rect x="34" y="162" width="226" height="52" rx="6" fill="#151a21" stroke="#26303c"/>
+          <text x="44" y="180" fill="#e6edf3" font-size="11">review-checklist</text>
+          <text x="44" y="195" fill="#93a1b1" font-size="10">Checklist review PR backend</text>
+          <text x="44" y="208" fill="#93a1b1" font-size="9">chưa cài</text>
+
+          <rect x="34" y="222" width="226" height="52" rx="6" fill="#151a21" stroke="#26303c"/>
+          <text x="44" y="240" fill="#e6edf3" font-size="11">api-style-guide</text>
+          <text x="44" y="255" fill="#93a1b1" font-size="10">Chuẩn viết API nội bộ</text>
+
+          <!-- panel 2: form -->
+          <rect x="284" y="58" width="420" height="440" rx="8" fill="#1b222b" stroke="#26303c"/>
+          <text x="298" y="80" fill="#e6edf3" font-size="13">Chi tiết skill</text>
+          <rect x="598" y="66" width="94" height="20" rx="10" fill="rgba(105,211,167,.14)" stroke="rgba(105,211,167,.5)"/>
+          <text x="645" y="80" fill="#69d3a7" font-size="9" text-anchor="middle">đã cài .claude</text>
+
+          <text x="298" y="104" fill="#93a1b1" font-size="9">TÊN SKILL</text>
+          <rect x="298" y="110" width="182" height="24" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="306" y="126" fill="#e6edf3" font-size="10">sop-onboarding</text>
+          <text x="494" y="104" fill="#93a1b1" font-size="9">DÀNH CHO AI</text>
+          <rect x="494" y="110" width="198" height="24" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="502" y="126" fill="#e6edf3" font-size="10">BrSE, QC</text>
+
+          <text x="298" y="152" fill="#93a1b1" font-size="9">MÔ TẢ NGẮN</text>
+          <rect x="298" y="158" width="394" height="34" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="306" y="176" fill="#e6edf3" font-size="10">Quy trình onboarding cho team BrSE</text>
+
+          <text x="298" y="208" fill="#93a1b1" font-size="9">CHỨC NĂNG (mỗi dòng một mục)</text>
+          <rect x="298" y="214" width="190" height="66" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="306" y="232" fill="#e6edf3" font-size="10">- Tóm tắt SOP 3 bước</text>
+          <text x="306" y="248" fill="#e6edf3" font-size="10">- Sinh checklist cho QC</text>
+          <text x="306" y="264" fill="#e6edf3" font-size="10">- Giải thích thuật ngữ</text>
+
+          <text x="502" y="208" fill="#93a1b1" font-size="9">HƯỚNG DẪN SỬ DỤNG</text>
+          <rect x="502" y="214" width="190" height="66" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="510" y="232" fill="#e6edf3" font-size="10">Dùng khi onboarding nhân sự</text>
+          <text x="510" y="248" fill="#e6edf3" font-size="10">mới; gọi skill rồi hỏi</text>
+          <text x="510" y="264" fill="#e6edf3" font-size="10">"checklist cho tuần 1".</text>
+
+          <rect x="298" y="292" width="88" height="22" rx="5" fill="rgba(94,176,239,.16)" stroke="#5eb0ef"/>
+          <text x="342" y="307" fill="#e6edf3" font-size="10" text-anchor="middle">Lưu metadata</text>
+          <rect x="394" y="292" width="108" height="22" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="448" y="307" fill="#e6edf3" font-size="10" text-anchor="middle">Xem trước docs</text>
+
+          <!-- docs preview -->
+          <text x="298" y="330" fill="#93a1b1" font-size="9">XEM TRƯỚC TÀI LIỆU</text>
+          <rect x="298" y="336" width="60" height="18" rx="9" fill="rgba(94,176,239,.16)" stroke="#5eb0ef"/>
+          <text x="328" y="348" fill="#e6edf3" font-size="9" text-anchor="middle">USAGE.md</text>
+          <rect x="364" y="336" width="76" height="18" rx="9" fill="#151a21" stroke="#26303c"/>
+          <text x="402" y="348" fill="#93a1b1" font-size="9" text-anchor="middle">FUNCTIONS.md</text>
+          <rect x="446" y="336" width="76" height="18" rx="9" fill="#151a21" stroke="#26303c"/>
+          <text x="484" y="348" fill="#93a1b1" font-size="9" text-anchor="middle">STRUCTURE.md</text>
+          <rect x="298" y="360" width="394" height="52" rx="5" fill="#0c1014" stroke="#26303c"/>
+          <text x="306" y="376" fill="#93a1b1" font-size="9"># Hướng dẫn sử dụng: sop-onboarding</text>
+          <text x="306" y="390" fill="#93a1b1" font-size="9">Quy trình onboarding cho team BrSE</text>
+          <text x="306" y="404" fill="#93a1b1" font-size="9">**Dành cho:** BrSE, QC</text>
+
+          <!-- build box -->
+          <text x="298" y="430" fill="#93a1b1" font-size="9">CHẠY BUILD</text>
+          <rect x="298" y="436" width="222" height="22" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="306" y="451" fill="#e6edf3" font-size="10">./docs/sop</text>
+          <rect x="298" y="464" width="86" height="20" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="341" y="478" fill="#e6edf3" font-size="9" text-anchor="middle">Xem kế hoạch</text>
+          <rect x="390" y="464" width="86" height="20" rx="5" fill="rgba(94,176,239,.16)" stroke="#5eb0ef"/>
+          <text x="433" y="478" fill="#e6edf3" font-size="9" text-anchor="middle">Bắt đầu build</text>
+
+          <!-- panel 3: progress -->
+          <rect x="716" y="58" width="242" height="440" rx="8" fill="#1b222b" stroke="#26303c"/>
+          <text x="730" y="80" fill="#e6edf3" font-size="13">Tiến trình</text>
+          <rect x="874" y="66" width="70" height="20" rx="10" fill="rgba(240,180,41,.14)" stroke="rgba(240,180,41,.5)"/>
+          <text x="909" y="80" fill="#f0b429" font-size="9" text-anchor="middle">HITL · run</text>
+
+          <rect x="728" y="96" width="218" height="20" rx="5" fill="#151a21" stroke="rgba(105,211,167,.45)"/>
+          <text x="736" y="110" fill="#69d3a7" font-size="9">● ingest</text>
+          <text x="930" y="110" fill="#69d3a7" font-size="9" text-anchor="end">xong</text>
+          <rect x="728" y="120" width="218" height="20" rx="5" fill="#151a21" stroke="rgba(105,211,167,.45)"/>
+          <text x="736" y="134" fill="#69d3a7" font-size="9">● design</text>
+          <text x="930" y="134" fill="#69d3a7" font-size="9" text-anchor="end">xong</text>
+          <rect x="728" y="144" width="218" height="20" rx="5" fill="#151a21" stroke="#f0b429"/>
+          <text x="736" y="158" fill="#f0b429" font-size="9">● test-gen</text>
+          <text x="930" y="158" fill="#f0b429" font-size="9" text-anchor="end">chờ duyệt</text>
+          <rect x="728" y="168" width="218" height="20" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="736" y="182" fill="#93a1b1" font-size="9">○ eval · optimize · package</text>
+          <text x="930" y="182" fill="#93a1b1" font-size="9" text-anchor="end">chờ</text>
+
+          <rect x="728" y="202" width="218" height="66" rx="6" fill="#151a21" stroke="#26303c"/>
+          <text x="736" y="218" fill="#93a1b1" font-size="9">trạng thái: PAUSED_HITL</text>
+          <text x="736" y="232" fill="#93a1b1" font-size="9">giai đoạn: test-gen</text>
+          <text x="736" y="246" fill="#93a1b1" font-size="9">chưa có điểm</text>
+          <text x="736" y="260" fill="#93a1b1" font-size="9">cập nhật: 2026-12-13 09:42</text>
+
+          <rect x="728" y="278" width="64" height="20" rx="5" fill="rgba(94,176,239,.16)" stroke="#5eb0ef"/>
+          <text x="760" y="292" fill="#e6edf3" font-size="9" text-anchor="middle">Resume</text>
+          <rect x="798" y="278" width="64" height="20" rx="5" fill="#151a21" stroke="#26303c"/>
+          <text x="830" y="292" fill="#e6edf3" font-size="9" text-anchor="middle">Duyệt</text>
+          <rect x="868" y="278" width="78" height="20" rx="5" fill="#151a21" stroke="#26303c" opacity="0.5"/>
+          <text x="907" y="292" fill="#93a1b1" font-size="9" text-anchor="middle">Publish</text>
+
+          <text x="728" y="322" fill="#93a1b1" font-size="9">NHẬT KÝ (SSE)</text>
+          <rect x="728" y="328" width="218" height="152" rx="6" fill="#0c1014" stroke="#26303c"/>
+          <text x="736" y="344" fill="#93a1b1" font-size="9">→ bắt đầu build</text>
+          <text x="736" y="358" fill="#93a1b1" font-size="9">run 20261213-… đã tạo</text>
+          <text x="736" y="372" fill="#93a1b1" font-size="9">stage-started · ingest</text>
+          <text x="736" y="386" fill="#93a1b1" font-size="9">stage-finished · design</text>
+          <text x="736" y="400" fill="#93a1b1" font-size="9">stage-started · test-gen</text>
+          <text x="736" y="414" fill="#f0b429" font-size="9">⏸ dừng để duyệt bộ test</text>
+          <text x="736" y="428" fill="#93a1b1" font-size="9">— thêm case trong suite rồi</text>
+          <text x="736" y="442" fill="#93a1b1" font-size="9">bấm Resume</text>
+        </svg>
+        <div class="cap">Hình 7 — Bố cục ba khung của bản đầu (danh sách · soạn metadata · tiến trình). Bản đang chạy đã chuyển sang “Hồ sơ”: dải số liệu trên cùng + rail trái + bốn tab, xem đoạn dưới.</div>
+      </figure>
+
+      <p>
+        Sau vòng review thiết kế, portal được làm lại theo hướng <b>“Hồ sơ”</b> (nền sáng, một sắc xanh rêu cho trạng thái
+        đạt, chữ sans, số liệu là nhân vật chính). Bố cục hiện tại: dải <b>4 chỉ số</b> (điểm tổng · F1 · chất lượng ·
+        holdout) luôn hiện trên cùng; rail trái là danh sách skill; phần chính là hồ sơ với bốn tab
+        <b>Hồ sơ · Tài liệu · Đánh giá · Tiến trình</b>. Khi bấm “Bắt đầu build”, portal tự chuyển sang tab Tiến trình;
+        bảng chấm điểm và biểu đồ vòng tối ưu nằm ở tab Đánh giá. Ba hướng đã cân nhắc (Hồ sơ, Bảng điều khiển,
+        Lộ trình) nằm trong <code>.thinkrail/context/mockups/direction-{a,b,c}.html</code>.
+      </p>
+      <details>
+        <summary class="small">Mã Mermaid của luồng dữ liệu portal (dán vào công cụ render Mermaid)</summary>
+<pre><code>flowchart LR
+  B["Trình duyệt · SPA tĩnh"] -->|"HTTP + token"| S["PortalServer (node:http)"]
+  S -->|"SSE PipelineEvent"| B
+  S --> M["PortalMetadataStore"]
+  S --> D["StateStore · runs/"]
+  S --> O["PipelineOrchestrator"]
+  O --> D
+  S --> P["publishRun → GitHubRegistryAdapter"]
+  M --> G["generatePortalDocs"]
+  G --> D</code></pre>
+      </details>
+
+      <h3>10.2 Mở portal và API</h3>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Bề mặt</th><th>Chi tiết</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>skillbuilder portal</code></td>
+            <td><code>--port</code> (mặc định 4173, tự chọn cổng trống), <code>--host</code> (mặc định <code>127.0.0.1</code>), <code>--token</code>, <code>--no-open</code>, <code>--json</code>. In URL kèm token, mở browser best-effort, <code>Ctrl+C</code> đóng sạch.</td>
+          </tr>
+          <tr>
+            <td><code>/skillbuilder-portal</code></td>
+            <td>Lệnh Claude Code (<code>assets/claude/commands/</code>), được cài bởi <code>skillbuilder agent install</code>.</td>
+          </tr>
+          <tr><td><code>GET /api/health</code></td><td>Không cần token: <code>{ ok, version, projectRoot }</code></td></tr>
+          <tr><td><code>GET/PUT /api/skills</code>, <code>/api/skills/:name</code></td><td>Danh sách, đọc, ghi metadata; <code>/docs</code> trả ba tệp markdown xem trước</td></tr>
+          <tr><td><code>POST /api/plan</code></td><td><code>InteractionPlan</code> chỉ đọc (không tạo run)</td></tr>
+          <tr><td><code>POST /api/builds</code></td><td>Trả <code>runId</code> ngay (202); chạy lại khi đang build → <code>409</code></td></tr>
+          <tr><td><code>POST /api/builds/:id/{resume,decide,publish}</code></td><td>Dùng chung <code>runResume</code>, <code>InteractionStore</code>, <code>publishRun</code> với CLI</td></tr>
+          <tr><td><code>GET /api/builds</code>, <code>/api/builds/:id</code></td><td>Danh sách run và chi tiết (manifest, metrics, report, interaction, docs, stages)</td></tr>
+          <tr><td><code>GET /api/events</code></td><td>SSE: <code>event: pipeline</code> với <code>PipelineEvent</code>; client tự đọc lại snapshot khi reconnect</td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>10.3 Metadata và bộ tài liệu</h3>
+      <div class="grid g2">
+        <div class="card">
+          <h4><code>PortalSkillMetadata</code></h4>
+          <ul>
+            <li><code>name</code> (kebab-case ≤ 64)</li>
+            <li><code>description</code> (≤ 500) · <code>audience</code></li>
+            <li><code>functions[]</code> (≤ 20 mục)</li>
+            <li><code>structure</code> · <code>usage</code> (≤ 4 000)</li>
+            <li><code>createdAt</code> · <code>updatedAt</code> · <code>updatedBy</code></li>
+          </ul>
+          <p class="small">Lưu tại <code>.skillbuilder/portal/skills/&lt;name&gt;.json</code>, ghi nguyên tử, redact trước khi ghi, chặn tên chứa <code>..</code>, <code>/</code>, <code>\</code>.</p>
+        </div>
+        <div class="card">
+          <h4>Ba tệp sinh khi build</h4>
+          <ul>
+            <li><code>USAGE.md</code> — khi nào dùng, cách dùng, liên hệ/cập nhật</li>
+            <li><code>FUNCTIONS.md</code> — danh sách chức năng</li>
+            <li><code>STRUCTURE.md</code> — mô tả cấu trúc + liệt kê tệp skill + 3 pha nạp</li>
+          </ul>
+          <p class="small">Ghi vào <code>runs/&lt;id&gt;/docs/</code> sau <code>design</code>; publish chèn mục "Tài liệu cho người dùng" vào PR. Không nhồi vào thư mục skill để giữ context window sạch.</p>
+        </div>
+      </div>
+
+      <div class="grid g2">
+        <div class="callout ok">
+          <div class="t">Bảo mật mặc định</div>
+          <p>Bind <code>127.0.0.1</code>; token ngẫu nhiên mỗi phiên (chỉ in ra stdout), so sánh bằng
+          <code>timingSafeEqual</code>; body ≤ 1 MiB; mọi response <code>Cache-Control: no-store</code>.
+          Truyền <code>--host</code> khác loopback sẽ in cảnh báo.</p>
+        </div>
+        <div class="callout warn">
+          <div class="t">Mức độ xác minh</div>
+          <p>API, auth, CRUD metadata, SSE và luồng build/publish đã được test bằng HTTP thật và smoke <code>curl</code>.
+          Giao diện <b>chưa</b> được thử trong trình duyệt thật.</p>
+        </div>
+      </div>
+      <p class="small">
+        Khối <b>“Chấm điểm (promptfoo matrix + judge)”</b> trong trang tiến trình hiển thị kết quả từng lượt chấm
+        (<code>score</code>, <code>triggerF1</code> kèm precision/recall, <code>qualityWinRate</code>, <code>repeats</code>),
+        bảng chi tiết case và số entry <code>baseline-cache</code>. Ngay dưới đó là <b>biểu đồ điểm theo vòng tối ưu</b>
+        (đọc <code>optimize.history.json</code>): đường điểm tập <code>optimization</code> từng vòng, vòng tốt nhất được tô xanh,
+        và một điểm ◆ vàng cho lượt chấm <code>holdout</code> duy nhất. Cách promptfoo được dùng được giải thích ở mục 13.1.
+      </p>
+    </section>
+
+    <!-- ================= 11 ================= -->
+    <section id="s11">
+      <h2>11. Máy trạng thái &amp; resume</h2>
+      <div class="diagram">
+        <svg class="flow" viewBox="0 0 980 520" role="img" aria-label="Sơ đồ máy trạng thái của một run">
+          <defs>
+            <marker id="mk-state" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#5eb0ef"/>
+            </marker>
+            <marker id="mk-state-dash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#93a1b1"/>
+            </marker>
+          </defs>
+
+          <circle cx="60" cy="240" r="8" fill="#5eb0ef"/>
+          <text class="note" x="60" y="222" text-anchor="middle">start</text>
+          <path class="edge" d="M68,240 L110,240" marker-end="url(#mk-state)"/>
+
+          <g class="node blue">
+            <rect x="110" y="214" width="190" height="52" rx="8"/>
+            <text x="205" y="245" text-anchor="middle">RUNNING</text>
+          </g>
+
+          <!-- transitions to outcomes -->
+          <path class="edge ok" d="M300,232 C450,150 520,60 645,60" marker-end="url(#mk-state)"/>
+          <path class="edge" d="M300,236 C450,200 520,150 645,150" marker-end="url(#mk-state)"/>
+          <path class="edge bad" d="M300,240 L645,240" marker-end="url(#mk-state)"/>
+          <path class="edge" d="M300,244 C450,280 520,330 645,330" marker-end="url(#mk-state)"/>
+          <path class="edge bad" d="M300,248 C450,330 520,420 645,420" marker-end="url(#mk-state)"/>
+
+          <text class="note" x="468" y="118" text-anchor="middle">holdout đạt</text>
+          <text class="note" x="452" y="186" text-anchor="middle">--hitl-review</text>
+          <text class="note" x="472" y="232" text-anchor="middle">holdout không đạt</text>
+          <text class="note" x="452" y="298" text-anchor="middle">chạm trần ngân sách</text>
+          <text class="note" x="452" y="362" text-anchor="middle">lỗi / declined</text>
+
+          <!-- outcomes -->
+          <g class="node green">
+            <rect x="650" y="36" width="280" height="48" rx="8"/>
+            <text x="790" y="56" text-anchor="middle">PASSED → exit 0</text>
+            <text class="sub" x="790" y="73" text-anchor="middle">đã đóng gói · không resume</text>
+          </g>
+          <g class="node amber">
+            <rect x="650" y="126" width="280" height="48" rx="8"/>
+            <text x="790" y="146" text-anchor="middle">PAUSED_HITL → exit 4</text>
+            <text class="sub" x="790" y="163" text-anchor="middle">chờ duyệt bộ test</text>
+          </g>
+          <g class="node red">
+            <rect x="650" y="216" width="280" height="48" rx="8"/>
+            <text x="790" y="236" text-anchor="middle">FAILED → exit 1</text>
+            <text class="sub" x="790" y="253" text-anchor="middle">có optimize-report.md</text>
+          </g>
+          <g class="node blue">
+            <rect x="650" y="306" width="280" height="48" rx="8"/>
+            <text x="790" y="326" text-anchor="middle">BUDGET_EXCEEDED → exit 3</text>
+            <text class="sub" x="790" y="343" text-anchor="middle">metrics.json vẫn được flush</text>
+          </g>
+          <g class="node red">
+            <rect x="650" y="396" width="280" height="48" rx="8"/>
+            <text x="790" y="416" text-anchor="middle">ABORTED → exit 2</text>
+            <text class="sub" x="790" y="433" text-anchor="middle">config · auth · validator · declined</text>
+          </g>
+
+          <!-- resume bus -->
+          <path class="edge muted" d="M650,150 L590,150 L590,420 L650,420"/>
+          <path class="edge muted" d="M650,240 L590,240"/>
+          <path class="edge muted" d="M650,330 L590,330"/>
+          <path class="edge muted" d="M590,285 L205,285 L205,266" marker-end="url(#mk-state-dash)"/>
+          <text class="note" x="400" y="304" text-anchor="middle">resume: validateForResume → iterations.prev-n → chạy lại từ skill/</text>
+        </svg>
+        <div class="cap">Hình 8 — <code>manifest.json</code> là nguồn duy nhất của trạng thái; mọi trạng thái trừ <code>RUNNING</code> đều có mã thoát xác định. <code>resume</code> chỉ nhận <code>PAUSED_HITL / FAILED / BUDGET_EXCEEDED / ABORTED</code> (ABORTED cần artifact bước 1–4 hợp lệ); <code>PASSED</code> và <code>RUNNING</code> bị từ chối.</div>
+      </div>
+
+      <table>
+        <thead><tr><th>Tình huống</th><th>Trạng thái</th><th>Exit</th><th>Đóng gói?</th><th><code>resume</code> được?</th></tr></thead>
+        <tbody>
+          <tr><td>Đang chạy</td><td><code>RUNNING</code></td><td>—</td><td>—</td><td>Không (đang bị lock)</td></tr>
+          <tr><td><code>--hitl-review</code>, dừng sau <code>test-gen</code></td><td><code>PAUSED_HITL</code></td><td>4</td><td>Không</td><td>Có</td></tr>
+          <tr><td>Holdout đạt ngưỡng</td><td><code>PASSED</code></td><td>0</td><td>Có</td><td>Không cần</td></tr>
+          <tr><td>Holdout không đạt</td><td><code>FAILED</code></td><td>1</td><td>Không</td><td>Có</td></tr>
+          <tr><td>Chạm trần ngân sách</td><td><code>BUDGET_EXCEEDED</code></td><td>3</td><td>Không</td><td>Có (sau khi nới trần)</td></tr>
+          <tr><td>Config/auth/preflight, validator, người dùng từ chối</td><td><code>ABORTED</code></td><td>2</td><td>Không</td><td>Chỉ khi artifact bước 1–4 hợp lệ</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Quy tắc <code>resume</code></h3>
+      <ul>
+        <li>Kiểm tra trạng thái thuộc <code>{PAUSED_HITL, FAILED, BUDGET_EXCEEDED, ABORTED}</code>.</li>
+        <li><code>validateForResume</code> yêu cầu <code>skill/SKILL.md</code> + <code>04-eval.suite.yaml</code>; thiếu/hỏng → dừng <code>ABORTED</code> và chỉ rõ tệp.</li>
+        <li>Nếu <code>iterations/</code> tồn tại, đổi tên thành <code>iterations.prev-&lt;n&gt;/</code> (n tăng dần) để giữ lịch sử.</li>
+        <li>Với <code>manifest.kind === "eval"</code>: chỉ chạy lại <code>eval</code> (<code>set=all</code>) — <b>tuyệt đối không</b> optimize/package.</li>
+        <li>Với <code>kind === "build"</code>: chạy lại từ <code>eval</code> trên <code>runs/&lt;id&gt;/skill/</code>, rồi optimize → package.</li>
+        <li><code>LOCK_CONFLICT</code>: không ghi <code>manifest.json</code>, không giải phóng lock của tiến trình khác.</li>
+      </ul>
+    </section>
+
+    <!-- ================= 12 ================= -->
+    <section id="s12">
+      <h2>12. Ngân sách &amp; điều kiện dừng</h2>
+      <div class="grid g2">
+        <div class="card">
+          <h4>Bốn trần ngân sách</h4>
+          <ul>
+            <li><code>maxAgentCalls</code> — số lượt chạy agent/LLM</li>
+            <li><code>maxCostUsd</code> — tổng chi phí (nếu CLI báo về)</li>
+            <li><code>maxTokens</code> — tổng token</li>
+            <li><code>maxMinutes</code> — thời gian tường</li>
+          </ul>
+          <p>Reserve đồng bộ <b>trước</b> mỗi lượt; chạm bất kỳ trần nào → <code>BUDGET_EXCEEDED</code> ngay, không chạy tiếp.</p>
+        </div>
+        <div class="card">
+          <h4>Dự phòng holdout</h4>
+          <p><code>setHoldoutReserve(ước lượng)</code> giữ chỗ cho lượt chấm cuối, nên vòng lặp tối ưu không thể “ăn” hết ngân sách rồi bỏ dở bước quyết định.</p>
+          <p class="small">Ước lượng = <code>repeats × (triggerHoldout + qualityHoldout × 2 + qualityHoldout)</code>.</p>
+        </div>
+        <div class="card">
+          <h4>Điều kiện dừng vòng tối ưu</h4>
+          <ol>
+            <li><code>score ≥ passThreshold</code> và <code>qualityWinRate ≥ 0.6</code></li>
+            <li><code>iteration ≥ maxIterations</code> (mặc định 5)</li>
+            <li>Đi ngang: 2 vòng liên tiếp tăng &lt; <code>0.02</code></li>
+            <li>Chạm trần ngân sách</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h4>Bất biến của vòng tối ưu</h4>
+          <ul>
+            <li>Mỗi vòng lưu bản sao đầy đủ <code>iterations/iter-NN/skill/</code></li>
+            <li>Bộ sửa <b>không</b> nhận <code>04-eval.suite.yaml</code></li>
+            <li>Sửa ngoài <code>SKILL.md</code>/<code>references/</code> bị khôi phục + cảnh báo</li>
+            <li><code>allowed-tools</code> bị chèn → bị xoá</li>
+            <li>Holdout chỉ chấm <b>một lần</b> trên vòng tốt nhất</li>
+          </ul>
+        </div>
+      </div>
+      <h3 id="s12-1">12.1 Vòng lặp tối ưu (<code>optimize</code>)</h3>
+      <p>
+        Sau khi <code>eval</code> chấm tập <code>optimization</code>, bộ điều khiển sửa skill trong các workspace
+        <b>chỉ có bản sao skill và failure traces</b> — không có <code>04-eval.suite.yaml</code>, nên không thể đọc holdout.
+        Mỗi vòng lưu bản sao đầy đủ trước khi chấm lại; chỉ <b>một</b> lượt holdout ở cuối quyết định đạt/không đạt.
+      </p>
+
+      <figure class="diagram">
+        <svg class="flow" viewBox="0 0 980 720" role="img" aria-label="Sơ đồ vòng lặp tối ưu optimize">
+          <defs>
+            <marker id="mk-opt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#5eb0ef"/>
+            </marker>
+            <marker id="mk-opt-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#93a1b1"/>
+            </marker>
+          </defs>
+
+          <g class="node blue">
+            <rect x="300" y="16" width="380" height="46" rx="8"/>
+            <text x="490" y="44" text-anchor="middle">đọc 04-eval.suite.yaml · setHoldoutReserve()</text>
+          </g>
+          <path class="edge" d="M490,62 L490,78" marker-end="url(#mk-opt)"/>
+
+          <g class="node blue">
+            <rect x="300" y="78" width="380" height="46" rx="8"/>
+            <text x="490" y="106" text-anchor="middle">iter-00: copy skill → eval(optimization)</text>
+          </g>
+          <path class="edge" d="M490,124 L490,160" marker-end="url(#mk-opt)"/>
+
+          <!-- stop decision -->
+          <g class="node amber">
+            <polygon points="490,160 680,200 490,240 300,200"/>
+            <text x="490" y="196" text-anchor="middle">điều kiện dừng?</text>
+            <text class="sub" x="490" y="212" text-anchor="middle">đạt ngưỡng · hết vòng · đi ngang · hết ngân sách</text>
+          </g>
+
+          <!-- loop body (left column) -->
+          <path class="edge" d="M490,240 L490,258 L240,258 L240,288" marker-end="url(#mk-opt)"/>
+          <text class="note" x="300" y="252" text-anchor="middle">chưa dừng</text>
+
+          <g class="node blue">
+            <rect x="75" y="288" width="330" height="46" rx="8"/>
+            <text x="240" y="316" text-anchor="middle">workspace: skill + failure traces (không suite)</text>
+          </g>
+          <path class="edge" d="M240,334 L240,350" marker-end="url(#mk-opt)"/>
+
+          <g class="node green">
+            <rect x="75" y="350" width="330" height="46" rx="8"/>
+            <text x="240" y="378" text-anchor="middle">author.revise() · tính unified diff</text>
+          </g>
+          <path class="edge" d="M240,396 L240,412" marker-end="url(#mk-opt)"/>
+
+          <g class="node amber">
+            <rect x="75" y="412" width="330" height="58" rx="8"/>
+            <text x="240" y="434" text-anchor="middle">sanitizeRevisionEdits()</text>
+            <text class="sub" x="240" y="452" text-anchor="middle">khôi phục sửa ngoài SKILL.md/references</text>
+            <text class="sub" x="240" y="465" text-anchor="middle">xoá allowed-tools · cảnh báo vào skill.diff</text>
+          </g>
+          <path class="edge" d="M240,470 L240,486" marker-end="url(#mk-opt)"/>
+
+          <g class="node blue">
+            <rect x="75" y="486" width="330" height="46" rx="8"/>
+            <text x="240" y="514" text-anchor="middle">iter-NN: lưu skill + skill.diff</text>
+          </g>
+          <path class="edge" d="M240,532 L240,548" marker-end="url(#mk-opt)"/>
+
+          <g class="node green">
+            <rect x="75" y="548" width="330" height="46" rx="8"/>
+            <text x="240" y="576" text-anchor="middle">eval(optimization) → report</text>
+          </g>
+
+          <!-- loop back -->
+          <path class="edge muted" d="M75,571 L52,571 L52,200 L300,200" marker-end="url(#mk-opt-muted)"/>
+          <text class="note" x="58" y="388" transform="rotate(-90 58 388)" text-anchor="middle">lặp</text>
+
+          <!-- stop path (right) -->
+          <path class="edge ok" d="M680,200 L700,200 L700,288" marker-end="url(#mk-opt)"/>
+          <text class="note" x="716" y="192">dừng</text>
+
+          <g class="node green">
+            <rect x="480" y="288" width="380" height="46" rx="8"/>
+            <text x="670" y="316" text-anchor="middle">chọn vòng best (score optimization cao nhất)</text>
+          </g>
+          <path class="edge" d="M670,334 L670,350" marker-end="url(#mk-opt)"/>
+
+          <g class="node green">
+            <rect x="480" y="350" width="380" height="46" rx="8"/>
+            <text x="670" y="378" text-anchor="middle">copy iter-best/skill → runs/&lt;id&gt;/skill</text>
+          </g>
+          <path class="edge" d="M670,396 L670,412" marker-end="url(#mk-opt)"/>
+
+          <g class="node blue">
+            <rect x="480" y="412" width="380" height="46" rx="8"/>
+            <text x="670" y="440" text-anchor="middle">eval(holdout) · đúng 1 lần</text>
+          </g>
+          <path class="edge" d="M670,458 L670,474" marker-end="url(#mk-opt)"/>
+
+          <g class="node blue">
+            <rect x="480" y="474" width="380" height="46" rx="8"/>
+            <text x="670" y="502" text-anchor="middle">optimize.history.json · holdoutEvalCount</text>
+          </g>
+          <path class="edge" d="M670,520 L670,556" marker-end="url(#mk-opt)"/>
+
+          <g class="node amber">
+            <polygon points="670,556 830,596 670,636 510,596"/>
+            <text x="670" y="601" text-anchor="middle">holdout passed?</text>
+          </g>
+          <path class="edge bad" d="M510,596 L400,596 L400,626" marker-end="url(#mk-opt)"/>
+          <path class="edge ok" d="M830,596 L860,596 L860,626" marker-end="url(#mk-opt)"/>
+
+          <g class="node red">
+            <rect x="110" y="626" width="300" height="58" rx="8"/>
+            <text x="260" y="650" text-anchor="middle">FAILED · exit 1</text>
+            <text class="sub" x="260" y="668" text-anchor="middle">optimize-report.md nhóm false-positive/negative/quality-loss</text>
+          </g>
+          <g class="node green">
+            <rect x="740" y="626" width="200" height="58" rx="8"/>
+            <text x="840" y="650" text-anchor="middle">PASSED · exit 0</text>
+            <text class="sub" x="840" y="668" text-anchor="middle">→ package</text>
+          </g>
+        </svg>
+        <div class="cap">Hình 9 — Vòng tối ưu chống overfit. Cùng một vòng lặp nhưng holdout chỉ được chấm <b>một lần</b> trên vòng tốt nhất; nhánh <code>BUDGET_EXCEEDED</code> bỏ qua holdout và trả exit 3.</div>
+      </figure>
+
+      <details>
+        <summary class="small">Mã Mermaid của sơ đồ trên (dán vào công cụ render Mermaid)</summary>
+<pre><code>flowchart TD
+  A["đọc 04-eval.suite.yaml · setHoldoutReserve()"] --> B["iter-00: copy skill → eval(optimization)"]
+  B --> D{"điều kiện dừng?"}
+  D -->|"chưa dừng"| L1["workspace: skill + failure traces (không suite)"]
+  L1 --> L2["author.revise() → unified diff"]
+  L2 --> L3["sanitizeRevisionEdits()"]
+  L3 --> L4["iter-NN: lưu skill + skill.diff"]
+  L4 --> L5["eval(optimization) → report"]
+  L5 -->|lặp| D
+  D -->|"đạt ngưỡng / hết vòng / đi ngang / hết ngân sách"| S1["chọn vòng best"]
+  S1 --> S2["copy iter-best/skill → runs/id/skill"]
+  S2 --> S3["eval(holdout) · đúng 1 lần"]
+  S3 --> S4["optimize.history.json · holdoutEvalCount"]
+  S4 --> P{"holdout passed?"}
+  P -->|không| F["FAILED · exit 1 · optimize-report.md"]
+  P -->|có| G["PASSED · exit 0 → package"]</code></pre>
+      </details>
+    </section>
+
+    <!-- ================= 13 ================= -->
+    <section id="s13">
+      <h2>13. Công thức đánh giá</h2>
+      <pre><code>precision = TP / (TP + FP)          # 0 khi không có lần kích hoạt nào (tránh 0/0)
+recall    = TP / số case nên kích hoạt
+triggerF1 = 2·precision·recall / (precision + recall)
+
+qualityWinRate = trung bình(win=1, tie=0.5, loss=0)
+score          = 0.5 · triggerF1 + 0.5 · qualityWinRate
+
+passed = (score ≥ passThreshold)  VÀ  (qualityWinRate ≥ 0.6)</code></pre>
+
+      <table>
+        <thead><tr><th>Khái niệm</th><th>Cách đo</th><th>Ghi chú</th></tr></thead>
+        <tbody>
+          <tr><td>Kích hoạt</td><td>Tool <code>Skill</code> khớp tên, hoặc đọc <code>&lt;skillDir&gt;/SKILL.md</code></td><td>Đa số qua <code>repeats</code> (lẻ)</td></tr>
+          <tr><td>Chất lượng</td><td>Judge so cặp <code>with-skill</code> vs <code>no-skill</code> theo <code>rubric</code>, thứ tự A/B xáo theo seed</td><td>Chỉ <b>một</b> đường chấm; <code>promptfoo</code> không tự chấm</td></tr>
+          <tr><td>Baseline</td><td>Nhánh <code>no-skill</code> cache theo run, khoá theo case + model</td><td>Đổi model → cache vô hiệu</td></tr>
+          <tr><td>Case do người viết</td><td><code>origin: "user"</code> luôn vào holdout; thống kê riêng</td><td>Nuôi <code>userCasesSummary</code></td></tr>
+          <tr><td>Cảnh báo governance</td><td><code>onlyGeneratedTests</code> khi mọi case là <code>generated</code></td><td>Không chặn publish, nhưng gắn nhãn PR + manifest</td></tr>
+          <tr><td>Lỗi hạ tầng</td><td>Dừng khi đồng thời &gt; 10% <b>và</b> ≥ 2 case lỗi</td><td>Tránh chấm điểm trên dữ liệu rác</td></tr>
+        </tbody>
+      </table>
+      <h3>13.1 promptfoo được dùng ở đâu</h3>
+      <p>
+        Toàn bộ phần chấm điểm nằm trong <code>src/adapters/eval/promptfoo-adapter.ts</code> (<code>PromptfooEvalEngine</code>
+        hiện thực port <code>EvalEngine</code>). Nguyên tắc: <b>promptfoo chỉ là matrix runner</b> — nó chạy hai nhánh
+        <code>with-skill</code> / <code>no-skill</code> cho từng case, còn <b>việc chấm điểm do hệ thống tự làm</b>:
+        một lượt so cặp qua <code>CliLlmProvider</code> và công thức của <code>UnifiedScorer</code>.
+      </p>
+
+      <figure class="diagram">
+        <svg class="flow" viewBox="0 0 980 430" role="img" aria-label="promptfoo trong luồng đánh giá">
+          <defs>
+            <marker id="mk-pf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#5eb0ef"/>
+            </marker>
+            <marker id="mk-pf-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#93a1b1"/>
+            </marker>
+          </defs>
+
+          <rect class="group" x="196" y="60" width="560" height="250" rx="12"/>
+          <text class="grouplabel" x="212" y="82">PROMPTFOO · MATRIX RUNNER (KHÔNG CHẤM ĐIỂM)</text>
+
+          <g class="node blue">
+            <rect x="20" y="120" width="150" height="56" rx="8"/>
+            <text x="95" y="143" text-anchor="middle">04-eval.suite</text>
+            <text class="sub" x="95" y="159" text-anchor="middle">case × repeats</text>
+          </g>
+          <path class="edge" d="M170,148 L212,148" marker-end="url(#mk-pf)"/>
+
+          <g class="node blue">
+            <rect x="212" y="118" width="150" height="60" rx="8"/>
+            <text x="287" y="141" text-anchor="middle">tests[]</text>
+            <text class="sub" x="287" y="157" text-anchor="middle">vars: prompt · caseId · rep</text>
+          </g>
+          <path class="edge" d="M362,148 L396,148" marker-end="url(#mk-pf)"/>
+
+          <g class="node green">
+            <rect x="396" y="86" width="170" height="52" rx="8"/>
+            <text x="481" y="108" text-anchor="middle">provider with-skill</text>
+            <text class="sub" x="481" y="124" text-anchor="middle">ClaudeCliAdapter</text>
+          </g>
+          <g class="node amber">
+            <rect x="396" y="162" width="170" height="52" rx="8"/>
+            <text x="481" y="184" text-anchor="middle">provider no-skill</text>
+            <text class="sub" x="481" y="200" text-anchor="middle">bỏ qua trigger-*</text>
+          </g>
+          <path class="edge" d="M566,112 L600,112 L600,148" />
+          <path class="edge" d="M566,188 L600,188 L600,148"/>
+          <path class="edge" d="M600,148 L640,148" marker-end="url(#mk-pf)"/>
+
+          <g class="node blue">
+            <rect x="640" y="118" width="100" height="60" rx="8"/>
+            <text x="690" y="141" text-anchor="middle">evaluate()</text>
+            <text class="sub" x="690" y="157" text-anchor="middle">concurrency</text>
+          </g>
+
+          <text class="note" x="212" y="244">PROMPTFOO_DISABLE_TELEMETRY=1 · PROMPTFOO_CACHE_ENABLED=false</text>
+          <text class="note" x="212" y="262">PROMPTFOO_DISABLE_SHARE=1 · PROMPTFOO_CONFIG_DIR=&lt;run&gt;/promptfoo</text>
+          <text class="note" x="212" y="280">không assertion · không select-best · không chấm nội bộ</text>
+
+          <path class="edge muted" d="M740,148 L790,148" marker-end="url(#mk-pf-muted)"/>
+          <g class="node amber">
+            <rect x="790" y="112" width="170" height="72" rx="8"/>
+            <text x="875" y="134" text-anchor="middle">judge-pairwise</text>
+            <text class="sub" x="875" y="150" text-anchor="middle">CliLlmProvider · A/B seed</text>
+            <text class="sub" x="875" y="166" text-anchor="middle">timeout → thua 0</text>
+          </g>
+
+          <path class="edge" d="M875,184 L875,220 L700,220" marker-end="url(#mk-pf-muted)"/>
+          <g class="node green">
+            <rect x="480" y="330" width="220" height="60" rx="8"/>
+            <text x="590" y="354" text-anchor="middle">UnifiedScorer</text>
+            <text class="sub" x="590" y="372" text-anchor="middle">F1 + win rate → score · passed</text>
+          </g>
+          <path class="edge ok" d="M700,240 L700,300 L590,300 L590,330" marker-end="url(#mk-pf)"/>
+
+          <path class="edge" d="M590,390 L590,408" marker-end="url(#mk-pf)"/>
+          <text class="note" x="600" y="404">eval.report.json · trigger-trace.json · transcripts</text>
+
+          <g class="node blue">
+            <rect x="790" y="330" width="170" height="60" rx="8"/>
+            <text x="875" y="353" text-anchor="middle">baseline-cache</text>
+            <text class="sub" x="875" y="369" text-anchor="middle">run-scoped · theo model</text>
+          </g>
+          <path class="edge muted" d="M640,188 L790,188 L790,330" marker-end="url(#mk-pf-muted)"/>
+        </svg>
+        <div class="cap">Hình 10 — promptfoo nằm gọn trong khung matrix (chạy hai nhánh, giới hạn song song, ghi kết quả thô). Việc chấm chất lượng và tính điểm nằm ngoài promptfoo.</div>
+      </figure>
+
+      <details>
+        <summary class="small">Mã Mermaid của sơ đồ trên (dán vào công cụ render Mermaid)</summary>
+<pre><code>flowchart LR
+  S["04-eval.suite · case × repeats"] --> T["tests[] vars: prompt, caseId, rep"]
+  subgraph PF["promptfoo · matrix runner (không chấm)"]
+    T --> W["provider with-skill"]
+    T --> N["provider no-skill (bỏ trigger-*)"]
+    W --> E["evaluate()"]
+    N --> E
+  end
+  E --> J["judge-pairwise · CliLlmProvider · A/B seed"]
+  N -.->|"cache theo run"| C[("baseline-cache.json")]
+  J --> SC["UnifiedScorer"]
+  SC --> R["eval.report.json · trigger-trace · transcripts"]</code></pre>
+      </details>
+
+      <div class="scroll">
+      <table>
+        <thead><tr><th>promptfoo <b>được dùng</b> cho</th><th>Hệ thống <b>tự làm</b> (không dùng promptfoo)</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>
+              <ul>
+                <li>Ma trận <code>prompt × provider</code> với hai provider hàm (<code>with-skill</code>, <code>no-skill</code>).</li>
+                <li><code>concurrency</code> và <code>repeats</code> (số lẻ; kích hoạt theo đa số).</li>
+                <li>Thu kết quả thô từng dòng: <code>testCase.vars</code>, <code>provider.label</code>, <code>response.output</code>.</li>
+              </ul>
+            </td>
+            <td>
+              <ul>
+                <li>Chấm <code>quality</code> bằng <b>một</b> lượt <code>judge-pairwise</code> qua <code>CliLlmProvider</code>, thứ tự A/B xáo theo seed.</li>
+                <li>Kích hoạt (<code>Skill</code> tool hoặc đọc <code>SKILL.md</code>) do <code>TriggerTraceParser</code> đọc từ JSONL của <code>claude -p</code>.</li>
+                <li>Baseline <code>no-skill</code> cache trong <code>runs/&lt;id&gt;/baseline-cache.json</code> (vô hiệu khi đổi model).</li>
+                <li><code>triggerF1</code>, <code>qualityWinRate</code>, <code>score</code>, <code>passed</code> do <code>UnifiedScorer</code> tính.</li>
+                <li>Ghi artifact, redact transcript và ngưỡng lỗi hạ tầng do <code>EvalStage</code> quản lý.</li>
+              </ul>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>13.2 Vì sao không dùng assertion / <code>select-best</code></h3>
+      <table>
+        <thead><tr><th>Vấn đề nếu để promptfoo chấm</th><th>Cách hệ thống xử lý</th></tr></thead>
+        <tbody>
+          <tr><td>Hai cơ chế chấm song song, kết quả mâu thuẫn</td><td>Tắt hoàn toàn grader nội bộ; chỉ còn một đường <code>LlmProvider</code> chấm so cặp.</td></tr>
+          <tr><td><code>select-best</code> không biểu diễn được kết quả <b>hòa</b></td><td>Judge trả <code>winner: A | B | tie</code>; thắng 1, hòa 0.5, thua 0.</td></tr>
+          <tr><td>Grader mặc định có thể gọi model/endpoint ngoài <code>claude -p</code></td><td>Mọi lời gọi LLM đi qua <code>CliLlmProvider</code> (không tool, không mạng riêng).</td></tr>
+          <tr><td>Cache/telemetry của promptfoo ghi ra ngoài run</td><td>Đặt <code>PROMPTFOO_CONFIG_DIR</code> trong run, tắt cache/telemetry/share trước khi import.</td></tr>
+          <tr><td>Khó tái lập thứ tự chấm</td><td>Seed cố định cho xáo A/B và chia tập; <code>planId</code>/<code>seed</code> ghi trong manifest.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout">
+        <div class="t">Trên portal</div>
+        <p>Mục <b>“Chấm điểm (promptfoo matrix + judge)”</b> trong trang tiến trình hiển thị đúng các số này: mỗi lượt
+        chấm có <code>score</code>, <code>triggerF1</code> (kèm precision/recall), <code>qualityWinRate</code>,
+        <code>repeats</code>, số case và bảng chi tiết từng case (kích hoạt, điểm chất lượng, lý do judge), cộng với
+        số entry của <code>baseline-cache</code> và số lượt gọi agent/LLM từ <code>metrics.json</code>.</p>
+      </div>
+    </section>
+
+    <!-- ================= 14 ================= -->
+    <section id="s14">
+      <h2>14. Mô hình bảo mật</h2>
+      <table>
+        <thead><tr><th>Mối đe doạ</th><th>Kiểm soát</th><th>Vị trí</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Rò rỉ token vào artifact / LLM / PR</td>
+            <td>Redaction 2 lớp (secretlint preset + 4 luật riêng) trước khi ghi <code>01-sources/</code>, trước mỗi lời gọi LLM, trước khi ghi transcript/báo cáo, và <code>assertNoSecrets</code> chặn publish</td>
+            <td><code>core/security/secret-redactor.ts</code>, <code>cli/commands/registry-commands.ts</code></td>
+          </tr>
+          <tr>
+            <td>Tiến trình con thừa hưởng credential của shell</td>
+            <td><code>extendEnv:false</code> + <code>ENV_ALLOWLIST</code> (PATH/HOME/TEMP…), không có <code>ANTHROPIC_API_KEY</code>/<code>GITHUB_TOKEN</code></td>
+            <td><code>adapters/runtime/process-runner.ts</code></td>
+          </tr>
+          <tr>
+            <td>Tiến trình treo hoặc con cháu sống sót</td>
+            <td>Timeout tự đếm + kill cả cây (Windows <code>taskkill /T /F</code>, POSIX process group), test chứng minh grandchild không sống sót</td>
+            <td>như trên</td>
+          </tr>
+          <tr>
+            <td>Mã do AI sinh chạy không kiểm soát</td>
+            <td>Mặc định tắt sinh/chạy script; <code>allowed-tools</code> bị cấm; nếu có <code>scripts/</code> thì bắt buộc xác nhận TTY, <code>--yes</code> không bỏ qua</td>
+            <td><code>core/stages/design.ts</code>, <code>cli/impact-confirmer.ts</code></td>
+          </tr>
+          <tr>
+            <td>Leo thang đặc quyền qua MCP (Notion/Backlog/GitHub)</td>
+            <td>Gate Phase 0; bắt buộc khai báo từng tool đọc; cấm wildcard <code>mcp__&lt;server&gt;</code>; <code>&lt;ref&gt;</code> chỉ là URL/ID</td>
+            <td><code>adapters/ingest/agent-mcp-source.ts</code></td>
+          </tr>
+          <tr>
+            <td>Prompt injection từ tài liệu nguồn</td>
+            <td>Tách dữ liệu khỏi lệnh; allowlist tool; xác nhận tác động; người duyệt PR + CODEOWNERS cho <code>scripts/</code></td>
+            <td>nhiều tầng (giảm thiểu, không loại bỏ)</td>
+          </tr>
+          <tr>
+            <td>Hai tiến trình ghi đè cùng một run</td>
+            <td><code>.lock</code> theo PID + kiểm tra tiến trình còn sống; <code>LOCK_CONFLICT</code> không ghi manifest</td>
+            <td><code>core/pipeline/state-store.ts</code></td>
+          </tr>
+          <tr>
+            <td>Ghi dở artifact khi crash</td>
+            <td>Temp file + <code>fsync</code> + <code>rename</code> cho mọi artifact, <code>metrics.json</code> qua hàng đợi</td>
+            <td>như trên, <code>budget-tracker.ts</code></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <div class="t">Giới hạn đã biết, công bố minh bạch</div>
+        <p>V1 không dùng Docker/sandbox: agent và script chạy trên máy dev với quyền người dùng. Đây là “đồng ý có hiểu biết” nhờ allowlist + xác nhận tác động, không phải cách ly tuyệt đối. Dữ liệu thô từ MCP đi qua model ngay lượt đọc đầu tiên trước khi redactor xử lý kết quả trả về.</p>
+      </div>
+    </section>
+
+    <!-- ================= 15 ================= -->
+    <section id="s15">
+      <h2>15. Tham chiếu CLI</h2>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Lệnh</th><th>Tham số / cờ chính</th><th>Mã thoát</th></tr></thead>
+        <tbody>
+          <tr><td><code>doctor</code></td><td><code>--repo</code>, <code>--json</code></td><td>0 nếu mọi kiểm tra bắt buộc đạt; 2 nếu có mục bắt buộc fail</td></tr>
+          <tr><td><code>build</code></td><td><code>--source &lt;uri...&gt;</code> (hoặc nguồn trong <code>--decisions</code>), <code>--name</code>, <code>--hitl-review</code>, <code>--no-scripts</code>/<code>--allow-scripts</code>, <code>--force</code>, <code>--decisions</code>, <code>--strict-plan</code> + cờ chung</td><td>Theo bảng trạng thái (0/1/2/3/4)</td></tr>
+          <tr><td><code>eval &lt;skill-dir&gt;</code></td><td><code>--suite &lt;file&gt;</code>, <code>--hitl-review</code> + cờ chung</td><td>0/1/2/3/4; không sửa skill, không đóng gói</td></tr>
+          <tr><td><code>resume &lt;run-id&gt;</code></td><td><code>--force</code>, <code>--decisions</code> + cờ chung</td><td>0/1/2/3/4</td></tr>
+          <tr><td><code>plan</code></td><td><code>--source &lt;uri...&gt;</code>, <code>--name</code>, <code>--hitl-review</code>, <code>--allow-scripts</code>, <code>--yes</code>, <code>--json</code></td><td>0; 2 khi thiếu nguồn — <b>không</b> tạo run</td></tr>
+          <tr><td><code>decide &lt;run-id&gt;</code></td><td><code>--decision approve|reject|hold|publish|rollback</code>, <code>--note</code>, <code>--actor</code>, <code>--json</code></td><td>0; 2 khi run không tồn tại/quyết định sai</td></tr>
+          <tr><td><code>agent install</code></td><td><code>--force</code>, <code>--json</code></td><td>0; 2 khi thiếu asset</td></tr>
+          <tr><td><code>portal</code></td><td><code>--port</code>, <code>--host</code>, <code>--token</code>, <code>--no-open</code>, <code>--json</code></td><td>0 khi dừng sạch (Ctrl+C); 2 khi thiếu <code>assets/portal/</code> hoặc không mở được cổng</td></tr>
+          <tr><td><code>publish &lt;run-id&gt;</code></td><td><code>--repo</code>, <code>--bump patch|minor|major</code>, <code>--json</code></td><td>0 khi mở PR; 2 khi chưa PASSED, thiếu báo cáo, còn secret, thiếu quyền</td></tr>
+          <tr><td><code>rollback &lt;skill&gt;@&lt;version&gt;</code></td><td><code>--repo</code>, <code>--json</code></td><td>0 khi mở PR; 2 khi không tìm thấy phiên bản/định dạng sai</td></tr>
+          <tr><td><code>list</code></td><td><code>--repo</code>, <code>--json</code></td><td>0; 2 khi lỗi xác thực/không thấy repo</td></tr>
+          <tr><td><code>inspect &lt;skill&gt;</code></td><td><code>--repo</code>, <code>--json</code></td><td>0; 2 khi không thấy skill</td></tr>
+          <tr><td><code>status [run-id]</code></td><td><code>--json</code> (kèm <code>interaction</code> khi có)</td><td>0; 2 khi không thấy run</td></tr>
+          <tr><td><code>clean</code></td><td><code>--older-than &lt;days&gt;</code> (bắt buộc), <code>--yes</code>, <code>--json</code></td><td>0; 2 khi không xác nhận (không xoá gì)</td></tr>
+          <tr><td><code>dashboard</code></td><td><code>--repo</code></td><td>0; 2 như <code>list</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="small">Cờ chung cho <code>build</code>/<code>eval</code>/<code>resume</code>: <code>--yes</code>, <code>--max-iterations</code>, <code>--max-agent-calls</code>, <code>--max-cost-usd</code>, <code>--repeats</code>, <code>--seed</code>, <code>--model</code>, <code>--json</code>, <code>--decisions</code>. Tổng cộng <b>15</b> lệnh; không có lệnh <code>package</code> rời. <code>plan</code>/<code>decide</code> thuộc cổng tương tác (mục 9), <code>portal</code> thuộc portal web (mục 10).</p>
+
+      <h3>Bảng mã thoát</h3>
+      <div class="grid g3">
+        <div class="card"><h4>0 · PASSED</h4><p>Thành công; skill đã đóng gói (hoặc PR đã mở).</p></div>
+        <div class="card"><h4>1 · FAILED</h4><p>Chấm xong nhưng không đạt ngưỡng/sàn chất lượng.</p></div>
+        <div class="card"><h4>2 · ABORTED</h4><p>Lỗi cấu hình/auth/preflight/validator, hoặc người dùng từ chối.</p></div>
+        <div class="card"><h4>3 · BUDGET_EXCEEDED</h4><p>Chạm trần ngân sách hoặc hết hạn mức thuê bao.</p></div>
+        <div class="card"><h4>4 · PAUSED_HITL</h4><p>Đang chờ người duyệt bộ test; chạy <code>resume</code> để tiếp.</p></div>
+        <div class="card"><h4>Quy ước</h4><p><code>commander</code> help/version → 0; lỗi cú pháp → 2. Không bao giờ gọi <code>process.exit()</code> trong lõi.</p></div>
+      </div>
+    </section>
+
+    <!-- ================= 16 ================= -->
+    <section id="s16">
+      <h2>16. Tình huống thực tế</h2>
+      <p class="small">Mười tình huống dưới đây đi theo đúng mã đã hiện thực; các con số điểm là ví dụ minh hoạ. S9–S10 đi qua cổng tương tác (mục 9), S11 đi qua portal (mục 10).</p>
+
+      <div class="scenario">
+        <header>
+          <h4>S1 · BrSE chuyển SOP nội bộ thành skill (DOCX + PDF scan + Markdown)</h4>
+          <span class="tag ok">CUJ 1 · build</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>Team BrSE có <code>docs/sop/</code> gồm <code>quy-trinh.md</code>, <code>bieu-mau.docx</code> (có bảng 3 cột, không header), <code>huong-dan.pdf</code> (có lớp chữ) và <code>scan.pdf</code> (ảnh scan).</dd>
+            <dt>Lệnh</dt><dd><code>skillbuilder build --source ./docs/sop --name sop-onboarding --hitl-review</code></dd>
+          </dl>
+          <ol class="steps">
+            <li><b>Impact confirmation</b> in bảng tác động (tools <code>Skill, Read, Glob, Grep</code>, ~x lượt gọi) và chờ <code>y</code>.</li>
+            <li><b>ingest</b>: globby tôn trọng <code>.gitignore</code>; DOCX chuyển sang GFM và <b>bảng không header được chuẩn hoá</b> thành <code>| Step | Action |</code>; PDF có chữ được trích; <code>scan.pdf</code> vào <code>droppedItems</code> với lý do <code>scanned-pdf-no-text-layer</code>; token trong tài liệu bị redact.</li>
+            <li><b>design</b>: tác nhân soạn skill trong workspace chỉ có <code>01-sources/*.md</code>; validator chạy 8 luật; <code>allowed-tools</code> bị cấm.</li>
+            <li><b>test-gen</b>: sinh 12 positive / 12 negative / 8 quality, chia 30/70 theo seed → <code>runs/&lt;id&gt;/skill/</code> đã sẵn sàng.</li>
+            <li><b>HITL pause</b>: dừng với exit <code>4</code>. QC mở <code>04-eval.suite.yaml</code>, thêm 3 case thật của dự án vào holdout, chạy <code>skillbuilder resume &lt;run-id&gt;</code>.</li>
+            <li><b>eval → optimize → package</b>: holdout đạt → cài <code>.claude/skills/sop-onboarding/</code>, sinh <code>SKILL_DESIGN.md</code> (Mermaid 3 pha + bảng file).</li>
+          </ol>
+          <p class="small"><b>Kết quả:</b> exit 0; artifact đầy đủ trong <code>.skillbuilder/runs/&lt;id&gt;/</code>; tài liệu scan được báo rõ thay vì im lặng bỏ qua.</p>
+        </div>
+      </div>
+
+      <div class="scenario">
+        <header>
+          <h4>S2 · QC đo chất lượng một skill viết tay trước khi cho dùng</h4>
+          <span class="tag ok">CUJ 5 · eval</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>Repo dự án đã có <code>.claude/skills/review-checklist/</code> viết tay, chưa từng đo.</dd>
+            <dt>Lệnh</dt><dd><code>skillbuilder eval .claude/skills/review-checklist --yes</code></dd>
+          </dl>
+          <ol class="steps">
+            <li>Skill được <b>copy</b> vào <code>runs/&lt;id&gt;/skill/</code> — thư mục gốc không bị sửa.</li>
+            <li>Không có <code>--suite</code> → <code>test-gen</code> sinh bộ test từ chính nội dung skill.</li>
+            <li><code>eval</code> chấm <b>toàn bộ</b> suite một lần (<code>set = all</code>), không chia tập.</li>
+            <li>In ra <code>triggerF1</code>, <code>qualityWinRate</code>, <code>score</code> và <code>passed</code>.</li>
+          </ol>
+          <pre><code>run 20261213-093012-a1b2c3: FAILED
+score 0.6120 (triggerF1 0.7800, qualityWinRate 0.4440)</code></pre>
+          <p class="small"><b>Kết quả:</b> exit <code>1</code>. Không có bước optimize/package nào chạy — đúng 5 quy tắc CUJ 5. QC biết chính xác cần cải thiện trigger hay chất lượng đầu ra.</p>
+        </div>
+      </div>
+
+      <div class="scenario">
+        <header>
+          <h4>S3 · Vòng tối ưu bị overfit — ai đó cố sửa <code>scripts/</code></h4>
+          <span class="tag ok">CUJ 2 · optimize</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>Skill có điểm optimization 0.58, cần &gt; 0.7. Bộ sửa liên tục đề xuất thêm script và nhồi từ khoá vào <code>description</code>.</dd>
+            <dt>Lệnh</dt><dd><code>skillbuilder build --source ./repo --max-iterations 3 --yes</code></dd>
+          </dl>
+          <ol class="steps">
+            <li>Vòng 0 chấm trên <code>optimization</code>; ngân sách được giữ chỗ cho holdout trước khi vào vòng lặp.</li>
+            <li>Bộ sửa nhận <b>chỉ</b> bản sao skill + failure traces; <code>04-eval.suite.yaml</code> không có trong workspace nên không thể đọc holdout.</li>
+            <li><code>sanitizeRevisionEdits</code> phát hiện <code>scripts/runner.sh</code> mới và <code>allowed-tools</code> bị chèn → khôi phục/xoá, ghi cảnh báo vào <code>skill.diff</code>.</li>
+            <li>Điểm tăng 0.58 → 0.59 → 0.59 → dừng vì <b>đi ngang</b> (2 vòng tăng &lt; 0.02).</li>
+            <li>Chọn vòng tốt nhất, cập nhật <code>runs/&lt;id&gt;/skill/</code>, chấm <code>holdout</code> <b>đúng một lần</b>.</li>
+          </ol>
+          <p class="small"><b>Kết quả:</b> <code>optimize.history.json</code> ghi <code>stoppedReason: "plateau"</code>; nếu holdout fail thì exit <code>1</code> và sinh <code>optimize-report.md</code> nhóm lỗi theo <code>false-positive / false-negative / quality-loss</code>.</p>
+        </div>
+      </div>
+
+      <div class="scenario">
+        <header>
+          <h4>S4 · Publish lên GHES, PR có cảnh báo vì chỉ có test do AI sinh</h4>
+          <span class="tag ok">CUJ 3 · publish</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>Repo private trên GHES <code>ghe.example.com</code>; run <code>20261213-093012-a1b2c3</code> đã <code>PASSED</code>.</dd>
+            <dt>Lệnh</dt><dd><code>skillbuilder publish 20261213-093012-a1b2c3 --repo org/skills-registry --bump minor</code></dd>
+          </dl>
+          <ol class="steps">
+            <li>Kiểm tra <code>state === PASSED</code>, đọc <code>holdout.report.json</code>, validate skill lần cuối (<code>no-secrets</code> bắt buộc).</li>
+            <li>Đọc <code>SKILL_DESIGN.md</code> (sinh nếu chưa có), <code>optimize.history.json</code> và <code>01-sources.bundle.json</code> để làm giàu mô tả PR.</li>
+            <li>Adapter tính SemVer mới từ manifest trên nhánh chính, tạo blob cho từng tệp + manifest mới, xoá tệp cũ bằng <code>sha: null</code>.</li>
+            <li>Tạo nhánh <code>skillbuilder/publish-&lt;name&gt;-v&lt;version&gt;-&lt;id&gt;</code>, commit, mở PR — <b>không tạo Git tag</b>.</li>
+          </ol>
+          <pre><code>&gt; [!WARNING]
+&gt; **onlyGeneratedTests: true** — this skill's evaluation suite contains no user-written cases.
+
+# Publish `review-checklist` v1.2.0
+| score | 0.8120 | triggerF1 | 0.8900 | qualityWinRate | 0.7340 |</code></pre>
+          <p class="small"><b>Kết quả:</b> exit <code>0</code>, in <code>prUrl</code> + <code>version</code>, đồng thời cảnh báo ra stderr. Người duyệt thấy ngay giới hạn của bộ test.</p>
+        </div>
+      </div>
+
+      <div class="scenario">
+        <header>
+          <h4>S5 · Sự cố sau phát hành — rollback 1.4.0 → 1.3.0</h4>
+          <span class="tag warn">CUJ 4 · rollback</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>Sau khi merge v1.4.0, skill kích hoạt sai trong thực tế. Cần quay lại 1.3.0 nhưng vẫn giữ lịch sử.</dd>
+            <dt>Lệnh</dt><dd><code>skillbuilder rollback review-checklist@1.3.0</code></dd>
+          </dl>
+          <ol class="steps">
+            <li>Duyệt commit của <code>skills/review-checklist/skill.manifest.json</code> tìm manifest có <code>version === "1.3.0"</code>.</li>
+            <li>Lấy lại toàn bộ cây tệp tại commit đó (trừ manifest), giữ nguyên <code>history[]</code> hiện hành.</li>
+            <li><code>newVersion = bumpSemver(current, "patch")</code> → <code>1.4.1</code>; thêm mục lịch sử với note <code>rollback về `1.3.0`</code>.</li>
+            <li>Mở PR mới (không push thẳng nhánh chính, không chạy lại eval).</li>
+          </ol>
+          <p class="small"><b>Kết quả:</b> exit <code>0</code>; PR body nêu rõ điểm lịch sử và nhắc rằng <b>các dự án đã copy skill phải tự cập nhật</b>.</p>
+        </div>
+      </div>
+
+      <div class="scenario">
+        <header>
+          <h4>S6 · Chặn rò rỉ bí mật trước khi publish</h4>
+          <span class="tag bad">Security gate</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>Trong <code>references/api.md</code> của skill còn một Atlassian token do tác nhân dán vào lúc soạn.</dd>
+            <dt>Lệnh</dt><dd><code>skillbuilder publish &lt;run-id&gt;</code></dd>
+          </dl>
+          <ol class="steps">
+            <li>Validator chạy <code>no-secrets</code> trên toàn thư mục skill.</li>
+            <li>Phát hiện token → lỗi <code>SECRET_DETECTED</code> kèm danh sách tệp; registry <b>không hề được gọi</b>.</li>
+            <li>Dev sửa tài liệu (hoặc chạy lại giai đoạn nguồn để redact), rồi publish lại.</li>
+          </ol>
+          <p class="small"><b>Kết quả:</b> exit <code>2</code>; không có PR rác và không có bí mật rời khỏi máy. Đây là test tích hợp có thật trong <code>tests/integration/registry-cli-e2e.test.ts</code>.</p>
+        </div>
+      </div>
+
+      <div class="scenario">
+        <header>
+          <h4>S7 · Chạm trần ngân sách giữa vòng tối ưu, rồi resume</h4>
+          <span class="tag warn">Budget · resume</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>Máy dev đặt <code>--max-agent-calls 40</code> để thử nhanh; vòng lặp chạm trần ở vòng 2.</dd>
+            <dt>Lệnh</dt><dd><code>skillbuilder build --source ./repo --max-agent-calls 40 --yes</code> → exit <code>3</code></dd>
+          </dl>
+          <ol class="steps">
+            <li><code>BUDGET_EXCEEDED</code> được ném ngay khi reserve; vòng lặp dừng sạch, <b>không</b> chấm holdout vượt ngân sách.</li>
+            <li>Manifest chuyển <code>BUDGET_EXCEEDED</code>; <code>metrics.json</code> vẫn được flush để biết đã tiêu bao nhiêu.</li>
+            <li>Dev chạy <code>skillbuilder resume &lt;run-id&gt; --max-agent-calls 120</code>.</li>
+            <li><code>resume</code> đổi <code>iterations/</code> → <code>iterations.prev-1/</code>, chạy lại từ <code>runs/&lt;id&gt;/skill/</code>, rồi optimize → package.</li>
+          </ol>
+          <p class="small"><b>Kết quả:</b> lịch sử vòng trước được giữ nguyên, không mất dữ liệu và không chạy lại ingest/design.</p>
+        </div>
+      </div>
+
+      <div class="scenario">
+        <header>
+          <h4>S8 · Nguồn MCP chưa được bật, và hai tiến trình tranh cùng một run</h4>
+          <span class="tag warn">Gate · Lock</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>Người dùng muốn đọc trang Confluence qua MCP ngay từ đầu; đồng thời một đồng nghiệp đang chạy cùng <code>run-id</code>.</dd>
+            <dt>Lệnh</dt><dd><code>skillbuilder build --source mcp:confluence:https://wiki/page/123</code></dd>
+          </dl>
+          <ol class="steps">
+            <li><code>AgentMcpSource.preflight()</code> trả <code>ok:false</code> vì Phase 0 chưa xác nhận lọc từng tool.</li>
+            <li><code>ingest</code> từ chối URI <code>mcp:*</code> bằng <code>CONFIG_INVALID</code> kèm hướng dẫn: xuất trang ra Markdown và truyền như <code>--source</code> cục bộ.</li>
+            <li>Với run đang bị lock: tiến trình thứ hai nhận <code>LOCK_CONFLICT</code>, <b>không</b> sửa <code>manifest.json</code> và không giải phóng lock của người khác.</li>
+          </ol>
+          <p class="small"><b>Kết quả:</b> cả hai đều exit <code>2</code> với thông điệp phân biệt rõ nguyên nhân; luồng nguồn cục bộ không bị ảnh hưởng.</p>
+        </div>
+      </div>
+      <div class="scenario">
+        <header>
+          <h4>S9 · BrSE không nhớ CLI — chạy toàn bộ vòng đời bằng hội thoại trong Claude Code</h4>
+          <span class="tag ok">Cổng tương tác · plan → HITL → publish</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>BrSE có <code>docs/sop/</code> (Markdown + một DOCX có bảng + một PDF scan). Họ chỉ biết gõ <code>/skillbuilder-build</code>, không nhớ 14 lệnh CLI và cờ của chúng.</dd>
+            <dt>Bắt đầu</dt><dd>Agent hỏi 3 câu: mục tiêu skill, nguồn, có muốn duyệt bộ test trước không.</dd>
+          </dl>
+          <ol class="steps">
+            <li><b>Plan chỉ đọc</b> — agent chạy <code>skillbuilder plan --source ./docs/sop --name sop-onboarding --hitl-review --json</code>. Kế hoạch trả về <code>planId</code>, <code>sources[]</code> (directory/markdown/docx/pdf), <code>impact.estimatedAgentCalls = 280</code> và câu hỏi: <i>"PDF ảnh scan không có lớp chữ sẽ bị bỏ vào droppedItems (không OCR)."</i> Không run nào được tạo.</li>
+            <li><b>Trình bày + điều chỉnh</b> — agent tóm tắt cảnh báo; người dùng chấp nhận bỏ PDF scan và chốt tên <code>sop-onboarding</code>. Agent ghi <code>.skillbuilder/decisions.json</code> với <code>planId</code>, <code>request</code>, <code>flags.hitlReview: true</code>.</li>
+            <li><b>Chạy</b> — <code>skillbuilder build --decisions .skillbuilder/decisions.json --json</code> → <code>PAUSED_HITL</code>, exit <code>4</code>. Trong run đã có <code>interaction.json</code> ghi request, plan snapshot, decisions và confirmation <code>impact: approved</code> + <code>hitl: null</code>.</li>
+            <li><b>Duyệt bộ test</b> — agent đọc <code>04-eval.suite.yaml</code>, tóm tắt 12 positive / 12 negative / 8 quality; người dùng thêm 3 case thật của dự án. Agent gọi <code>decide &lt;run-id&gt; --decision approve --note "đã thêm 3 case dự án"</code> rồi <code>resume &lt;run-id&gt; --decisions …</code>.</li>
+            <li><b>Kết quả</b> — exit <code>0</code>: <code>score 0.83</code> (triggerF1 0.90, qualityWinRate 0.76), cài <code>.claude/skills/sop-onboarding/</code>, sinh <code>SKILL_DESIGN.md</code>. Agent trình bày điểm và hỏi có phát hành không.</li>
+            <li><b>Hậu kiểm</b> — người dùng đồng ý → <code>decide --decision publish</code> rồi <code>publish &lt;run-id&gt; --repo org/skills-registry</code> → agent báo <code>prUrl</code>, kèm cảnh báo nếu <code>onlyGeneratedTests = true</code>.</li>
+          </ol>
+          <pre><code># .skillbuilder/runs/&lt;run-id&gt;/interaction.json (rút gọn)
+{
+  "request": { "text": "Chuyển SOP onboarding thành skill", "source": "agent" },
+  "plan":    { "planId": "ba12ed27…", "ok": true, "flags": { "hitlReview": true } },
+  "decisions": { "skillName": "sop-onboarding", "sources": ["./docs/sop"] },
+  "changes": [],
+  "confirmations": [
+    { "kind": "impact", "approved": true },
+    { "kind": "hitl", "approved": null },
+    { "kind": "post-run", "approved": true, "note": "đã thêm 3 case dự án" }
+  ],
+  "postRun": { "decision": "publish", "actor": "claude-code" }
+}</code></pre>
+          <p class="small"><b>Kết quả:</b> người dùng chỉ trả lời hội thoại; mọi bước vẫn do CLI thực thi và để lại dấu vết — <code>status &lt;run-id&gt; --json</code> trả kèm <code>interaction</code> để hậu kiểm.</p>
+        </div>
+      </div>
+
+      <div class="scenario">
+        <header>
+          <h4>S10 · Kế hoạch đã cũ và người dùng đổi ý ngay trước khi chạy</h4>
+          <span class="tag warn">Cổng tương tác · stale plan &amp; merge</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>Agent đã lập kế hoạch cho <code>./docs/sop</code>. Giữa chừng người dùng thêm <code>./docs/templates</code> và bỏ <code>--hitl-review</code> vì "đang gấp".</dd>
+            <dt>Lệnh</dt><dd><code>skillbuilder build --source ./docs/sop --source ./docs/templates --decisions .skillbuilder/decisions.json --json</code></dd>
+          </dl>
+          <ol class="steps">
+            <li>CLI đọc <code>decisions.json</code> (<code>planId</code> cũ, <code>flags.hitlReview: true</code>) và cờ CLI mới.</li>
+            <li><b>Cờ CLI thắng</b>: <code>sources</code> lấy từ <code>--source</code>, <code>hitlReview</code> thành <code>false</code>. Mỗi lần ghi đè sinh một mục trong <code>changes[]</code> với <code>from</code> → <code>to</code>.</li>
+            <li><code>planId</code> không khớp kế hoạch mới → ghi cảnh báo vào <code>changes[]</code> và <b>vẫn chạy</b>; nếu agent truyền thêm <code>--strict-plan</code> thì CLI dừng bằng <code>CONFIG_INVALID</code> (exit <code>2</code>) và yêu cầu chạy lại <code>plan</code>.</li>
+            <li>Nếu người dùng đổi ý <i>sau</i> khi xem điểm: <code>decide --decision hold --note "chưa đủ case thật"</code> — không có PR nào được mở, quyết định vẫn nằm trong <code>interaction.json</code>.</li>
+          </ol>
+          <p class="small"><b>Kết quả:</b> không có cấu hình nào bị "đoán"; bản ghi giải thích chính xác vì sao run chạy với nguồn và cờ đó, và vì sao nó dừng ở <code>hold</code>.</p>
+        </div>
+      </div>
+      <div class="scenario">
+        <header>
+          <h4>S11 · PM tự soạn mô tả skill và theo dõi build trên portal</h4>
+          <span class="tag ok">Portal · metadata → build → publish</span>
+        </header>
+        <div class="body">
+          <dl class="kv">
+            <dt>Bối cảnh</dt><dd>PM muốn chuẩn hoá mô tả nghiệp vụ của skill <code>sop-onboarding</code> và theo dõi lần build
+            tiếp theo mà không mở terminal. Dev chạy <code>skillbuilder portal</code> giúp cô ấy.</dd>
+            <dt>Mở portal</dt><dd><code>skillbuilder portal --json</code> → <code>{ url: "http://127.0.0.1:4173/?token=…", port, token }</code>;
+            hoặc gõ <code>/skillbuilder-portal</code> trong Claude Code.</dd>
+          </dl>
+          <ol class="steps">
+            <li><b>Soạn metadata</b> — PM điền tên, mô tả, 3 chức năng, cấu trúc và hướng dẫn sử dụng; bấm
+            <i>Lưu metadata</i>. Dữ liệu vào <code>.skillbuilder/portal/skills/sop-onboarding.json</code> (đã redact).</li>
+            <li><b>Xem trước tài liệu</b> — tab <code>USAGE.md</code> / <code>FUNCTIONS.md</code> / <code>STRUCTURE.md</code>
+            hiển thị đúng nội dung sẽ phát hành, không cần chạy build.</li>
+            <li><b>Chạy build</b> — nhập nguồn <code>./docs/sop</code>, giữ tick <i>Dừng để tôi duyệt bộ test</i>, bấm
+            <i>Bắt đầu build</i>. Portal trả <code>runId</code> ngay; nhật ký SSE hiện <code>stage-started/finished</code>.</li>
+            <li><b>Dừng HITL</b> — trạng thái <code>PAUSED_HITL</code>; PM nhờ QC thêm case vào
+            <code>04-eval.suite.yaml</code>, rồi bấm <i>Resume</i> (portal gọi <code>runResume</code>).</li>
+            <li><b>Kết quả</b> — bảng tiến trình chuyển xanh, hiện <code>score</code>; tài liệu đã nằm trong
+            <code>runs/&lt;id&gt;/docs/</code>. PM bấm <i>Publish</i> → PR có mục "Tài liệu cho người dùng".</li>
+          </ol>
+          <p class="small"><b>Kết quả:</b> PM không cần biết CLI; Dev vẫn kiểm soát bằng token loopback và mọi thao tác ghi
+          đều đi qua API của CLI (không sửa tay artifact).</p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ================= 17 ================= -->
+    <section id="s17">
+      <h2>17. Xử lý sự cố</h2>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Triệu chứng</th><th>Nguyên nhân thường gặp</th><th>Cách xử lý</th></tr></thead>
+        <tbody>
+          <tr><td>Exit 2, “No GitHub token available”</td><td>Thiếu <code>GITHUB_TOKEN</code> và <code>gh</code> chưa đăng nhập host đó</td><td><code>gh auth login --hostname &lt;host&gt;</code> hoặc export <code>GITHUB_TOKEN</code></td></tr>
+          <tr><td>Exit 2, “MCP sources are disabled…”</td><td>Gate Phase 0 đóng</td><td>Xuất nguồn ra Markdown rồi <code>--source ./file.md</code></td></tr>
+          <tr><td>Exit 2, “No source connector can handle”</td><td>URI sai tiền tố / đường dẫn không tồn tại</td><td>Kiểm tra đường dẫn; MCP phải là <code>mcp:&lt;server&gt;:&lt;ref&gt;</code></td></tr>
+          <tr><td>Exit 2, “all sources were dropped”</td><td>Ngân sách token quá nhỏ so với nguồn</td><td>Thu hẹp <code>--source</code> hoặc tăng <code>ingest.maxTotalTokens</code></td></tr>
+          <tr><td>Exit 2, “Skill validation failed”</td><td>Tên sai kebab-case, thiếu description, còn secret, có <code>allowed-tools</code></td><td>Xem danh sách issue trong log; sửa nguồn/prompt rồi chạy lại</td></tr>
+          <tr><td>Exit 3 giữa chừng</td><td>Chạm <code>maxAgentCalls</code>/<code>maxMinutes</code>/<code>maxCostUsd</code>, hoặc hết hạn mức thuê bao</td><td>Nới trần rồi <code>resume</code>; kiểm tra <code>metrics.json</code></td></tr>
+          <tr><td>Exit 4</td><td><code>--hitl-review</code> đang chờ duyệt bộ test</td><td>Sửa <code>04-eval.suite.yaml</code> rồi <code>resume</code></td></tr>
+          <tr><td>Exit 2, <code>LOCK_CONFLICT</code></td><td>Run đang được tiến trình khác giữ</td><td>Chờ tiến trình kia xong; nếu chắc chắn đã chết, lock sẽ tự thu hồi theo PID</td></tr>
+          <tr><td>Exit 2, <code>SCHEMA_MISMATCH</code> khi resume</td><td>Thiếu/hỏng artifact bước 1–4 hoặc khác <code>schema_version</code></td><td>Chạy <code>build</code> mới; không cố resume run không đủ điều kiện</td></tr>
+          <tr><td>Điểm trigger thấp bất thường</td><td>Có skill/CLAUDE.md/MCP cấp user làm nhiễu (OQ4)</td><td><code>skillbuilder doctor</code> cảnh báo <code>user-level-skills</code></td></tr>
+          <tr><td>Dashboard treo trong CI</td><td>Không có TTY</td><td>Hệ thống tự in bảng tĩnh khi thiếu TTY — không cần cờ thêm</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <!-- ================= 18 ================= -->
+    <section id="s18">
+      <h2>18. Kiểm thử &amp; mức độ xác minh</h2>
+      <div class="grid g2">
+        <div class="card">
+          <h4>Đã xanh (chạy được ngay)</h4>
+          <ul>
+            <li><b>313 test / 38 file</b> pass; 52 tệp nguồn.</li>
+            <li><code>typecheck</code>, <code>lint</code>, <code>build</code> (4 entry + <code>.d.ts</code>) exit 0.</li>
+            <li>Coverage nhánh <b>86.64%</b> trên <code>src/core/**</code> (ngưỡng 85%).</li>
+            <li>CLI smoke: <code>--version</code> → <code>0.1.0</code>; <code>--help</code> liệt kê đúng 11 lệnh.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Chưa xác minh (cần môi trường thật)</h4>
+          <ul>
+            <li>Phase 0 trên <code>claude -p</code>: nhận biết kích hoạt ≥ 95%, JSON hợp lệ ≥ 90%, cờ cô lập cấu hình.</li>
+            <li>Nhánh bản ghim <code>skill-creator</code> (hiện kiểm chứng bằng runner giả).</li>
+            <li>Publish/rollback với GitHub/GHES thật (test dùng Octokit in-memory).</li>
+            <li><code>skillbuilder build</code> đầu-cuối với <code>claude</code> đã đăng nhập.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>Bản đồ test theo tầng</h3>
+      <table>
+        <thead><tr><th>Nhóm</th><th>Phạm vi</th><th>Điểm nhấn</th></tr></thead>
+        <tbody>
+          <tr><td>Lõi</td><td><code>tests/core/**</code></td><td>Schema, config, scorer, state store (lock/PID), budget, chunker, validator, design, optimize, orchestrator, ingest, package</td></tr>
+          <tr><td>Adapter</td><td><code>tests/adapters/**</code></td><td>Process runner (env, stdin, tree-kill thật), clean room, trace parser, LLM provider, Claude adapter (quota/retry), promptfoo matrix, DOCX/PDF fixtures, MCP gate, GitHub registry</td></tr>
+          <tr><td>CLI</td><td><code>tests/cli/**</code></td><td>Exit codes, impact confirmer (script gate), doctor, dashboard TTY guard, 11 lệnh qua <code>runCli</code> với deps tiêm</td></tr>
+          <tr><td>Tích hợp</td><td><code>tests/integration/**</code></td><td><code>eval</code> đầu-cuối; <code>build</code> 6 giai đoạn + HITL/resume + ABORTED + no-overwrite + MCP on/off; publish→list→inspect→rollback→status→clean→dashboard</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ================= 19 ================= -->
+    <section id="s19">
+      <h2>19. Hạn chế &amp; bước tiếp theo</h2>
+      <div class="grid g2">
+        <div class="card">
+          <h4>Hạn chế đã biết</h4>
+          <ul>
+            <li>Không sandbox: agent/script chạy với quyền người dùng (không Docker).</li>
+            <li>Không OCR: PDF ảnh scan bị bỏ kèm cảnh báo.</li>
+            <li>Precision trigger là cận trên vì chưa có test va chạm giữa nhiều skill.</li>
+            <li>MCP phụ thuộc gate Phase 0 chưa xác nhận → mặc định tắt.</li>
+            <li>Không có CI eval gate; không tự tạo Git tag.</li>
+            <li>Mọi lời gọi LLM đi qua <code>claude -p</code>: model/endpoint do Claude Code quyết định.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Bước tiếp theo đề xuất</h4>
+          <ol>
+            <li>Chạy <code>npm run phase0</code> trên máy có <code>claude</code> đã đăng nhập; chốt các hằng số nhận biết sự kiện và ghi fixture đã redact.</li>
+            <li>Kiểm chứng <code>publish</code>/<code>rollback</code> trên một repo GHES thật có CODEOWNERS.</li>
+            <li>Chạy <code>build</code> đầu-cuối trên một bộ tài liệu nội bộ thật, hiệu chỉnh <code>passThreshold</code> sau 5–10 skill (OQ3).</li>
+            <li>Đo độ dao động giữa các lần chạy để chốt <code>eval.repeats</code> mặc định.</li>
+            <li>Chỉ bật <code>AgentMcpSource</code> sau khi Phase 0 xác nhận lọc tool theo từng tên.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 20 ================= -->
+    <section id="s20">
+      <h2>20. Phụ lục</h2>
+
+      <h3>20.1 Thư viện chính</h3>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>Thư viện</th><th>Phiên bản</th><th>Vai trò</th></tr></thead>
+        <tbody>
+          <tr><td><code>zod</code></td><td>^4.0.0</td><td>Kiểm định runtime mọi artifact &amp; cấu hình</td></tr>
+          <tr><td><code>yaml</code></td><td>^2.7.0</td><td>Frontmatter, <code>04-eval.suite.yaml</code></td></tr>
+          <tr><td><code>execa</code></td><td>^9.5.0</td><td>Chạy tiến trình con (<code>extendEnv:false</code>, stdin, maxBuffer)</td></tr>
+          <tr><td><code>promptfoo</code></td><td>0.127.0 (ghim)</td><td>Matrix runner (tắt grader nội bộ &amp; telemetry)</td></tr>
+          <tr><td><code>@secretlint/core</code></td><td>^14.1.0</td><td>Preset phát hiện bí mật</td></tr>
+          <tr><td><code>globby</code> · <code>isbinaryfile</code></td><td>^17 / ^6</td><td>Quét nguồn tôn trọng <code>.gitignore</code>, lọc binary</td></tr>
+          <tr><td><code>mammoth</code> · <code>turndown</code> · <code>turndown-plugin-gfm</code></td><td>^1.13 / ^7.2 / ^1.0</td><td>DOCX → HTML → GFM Markdown</td></tr>
+          <tr><td><code>unpdf</code></td><td>^3.1.0</td><td>Trích lớp chữ của PDF</td></tr>
+          <tr><td><code>@octokit/rest</code></td><td>^22.0.1</td><td>Git Data API + Pull Requests (kèm GHES <code>baseUrl</code>)</td></tr>
+          <tr><td><code>commander</code> · <code>ink</code> · <code>react</code></td><td>^15 / ^8 / ^19</td><td>CLI router + TUI dashboard</td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>20.2 Prompt hệ thống (đóng gói dạng hằng TS)</h3>
+      <table>
+        <thead><tr><th>Tên</th><th>Dùng ở</th><th>Biến</th></tr></thead>
+        <tbody>
+          <tr><td><code>test-gen</code></td><td>Sinh bộ test 3 loại</td><td><code>positiveCount</code>, <code>negativeCount</code>, <code>qualityCount</code>, <code>sources</code></td></tr>
+          <tr><td><code>judge-pairwise</code></td><td>Chấm so cặp</td><td><code>prompt</code>, <code>rubric</code>, <code>responseA</code>, <code>responseB</code></td></tr>
+          <tr><td><code>design</code> / <code>author-fallback</code></td><td>Soạn skill (bản ghim / dự phòng)</td><td><code>requirements</code>, <code>sources</code> / <code>designSpec</code>, <code>sources</code></td></tr>
+          <tr><td><code>optimize</code></td><td>Sửa skill theo lỗi</td><td><code>skillContent</code>, <code>evalSummary</code></td></tr>
+          <tr><td><code>mcp-ingest</code></td><td>Chuẩn hoá đầu ra MCP</td><td><code>sourceDescription</code>, <code>toolOutput</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>20.3 Thuật ngữ</h3>
+      <table>
+        <thead><tr><th>Thuật ngữ</th><th>Nghĩa trong tài liệu này</th></tr></thead>
+        <tbody>
+          <tr><td>Progressive Disclosure</td><td>3 pha nạp: Discovery (frontmatter) → Activation (<code>SKILL.md</code>) → Execution (<code>references/</code>, <code>scripts/</code>)</td></tr>
+          <tr><td>optimization set</td><td>Tập case bộ sửa được phép nhìn thấy lỗi</td></tr>
+          <tr><td>holdout</td><td>Tập ẩn, chỉ chấm một lần ở cuối để quyết định đạt/không đạt</td></tr>
+          <tr><td>clean room</td><td>Thư mục tạm cô lập cho mỗi lượt eval, chỉ chứa skill đang kiểm thử</td></tr>
+          <tr><td>impact confirmation</td><td>Bảng tác động + xác nhận trước khi chạy agent/connector</td></tr>
+          <tr><td>Phase 0</td><td>Bộ kiểm chứng thực nghiệm hành vi <code>claude -p</code> trước khi tin vào các giả định</td></tr>
+        </tbody>
+      </table>
+
+      <h3>20.4 Lệnh vận hành nhanh</h3>
+      <pre><code>npm run typecheck      # tsc --noEmit
+npm run lint           # eslint .
+npm test               # vitest run (313 test)
+npm run test:unit      # tests/core + tests/adapters
+npm run test:integration
+npm run test:coverage  # ngưỡng nhánh 85% cho src/core/**
+npm run build          # tsup → 4 entry + .d.ts
+npm run phase0         # kiểm chứng claude -p (thêm -- --dry-run để chỉ kiểm tra cấu hình)</code></pre>
+
+      <div class="foot">
+        <p><b>SkillBuilderAgent — Technical Design Document.</b> Tài liệu này phản ánh mã nguồn tại thời điểm hiện tại của workspace và bộ spec trong <code>.kiro/specs/</code> (đã đồng bộ vào spec-graph: <code>goal-and-requirements.md</code>, <code>architecture.md</code>, bốn module design).</p>
+        <p>Nguyên tắc của tài liệu: chỉ nêu điều đã cài đặt hoặc đã quyết định; mọi điểm chưa xác minh đều được đánh dấu rõ ở mục 1, 18 và 19.</p>
+      </div>
+    </section>
+
+    </main>
+  </div>
+</div>
+</body>
+</html>

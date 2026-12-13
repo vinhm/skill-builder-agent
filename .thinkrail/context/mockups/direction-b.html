@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hướng B · Bảng điều khiển</title>
+<style>
+  :root{--bg:#eef1f4;--panel:#fff;--ink:#131a21;--muted:#5b6772;--line:#d5dbe2;--accent:#1f5fa8;--ok:#166b46;--warn:#8a5a00;--bad:#a62b22}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI",Roboto,Arial,sans-serif}
+  .card{max-width:880px;margin:24px auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .top{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line)}
+  .top b{font-size:14px}
+  .status{display:flex;gap:14px;font-size:12px;color:var(--muted)}
+  .status b{color:var(--ink);font-variant-numeric:tabular-nums;font-size:13px}
+  .strip{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+  .strip div{padding:12px 18px;border-right:1px solid var(--line)}
+  .strip div:last-child{border:0}
+  .strip small{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .strip b{font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .body{display:grid;grid-template-columns:1fr 300px}
+  main{padding:16px 18px;border-right:1px solid var(--line)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:500;text-transform:uppercase;font-size:10.5px;letter-spacing:.06em}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .pill{font-size:11px;border-radius:4px;padding:1px 6px;border:1px solid}
+  .pill.ok{color:var(--ok);border-color:var(--ok)}.pill.warn{color:var(--warn);border-color:var(--warn)}
+  aside{padding:14px 16px}
+  aside h3{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 8px}
+  .row{display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-bottom:1px solid var(--line)}
+  .btn{width:100%;margin-top:12px;background:var(--accent);color:#fff;border:0;border-radius:6px;padding:9px;font:inherit;font-size:13px}
+  .sw{display:flex;gap:6px;margin-top:10px}.sw i{width:24px;height:24px;border-radius:4px;border:1px solid rgba(0,0,0,.06)}
+  .note{font-size:12px;color:var(--muted);padding:0 18px 16px}
+  .note b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top"><b>SkillBuilder · Bảng điều khiển</b><div class="status"><span>run <b>a1b2c3</b></span><span>trạng thái <b>PASSED</b></span><span>cập nhật <b>09:42</b></span></div></div>
+  <div class="strip">
+    <div><small>Score</small><b>0.81</b></div>
+    <div><small>Trigger F1</small><b>0.90</b></div>
+    <div><small>Quality</small><b>0.72</b></div>
+    <div><small>Holdout</small><b>0.86</b></div>
+  </div>
+  <div class="body">
+    <main>
+      <table>
+        <thead><tr><th>Case</th><th>Loại</th><th>Kích hoạt</th><th class="num">Chất lượng</th><th>Ghi chú</th></tr></thead>
+        <tbody>
+          <tr><td>pos-1</td><td>trigger-positive</td><td><span class="pill ok">có</span></td><td class="num">—</td><td></td></tr>
+          <tr><td>neg-2</td><td>trigger-negative</td><td><span class="pill ok">không</span></td><td class="num">—</td><td>case người viết</td></tr>
+          <tr><td>qual-1</td><td>quality</td><td>—</td><td class="num">0.72</td><td>có skill rõ hơn</td></tr>
+        </tbody>
+      </table>
+    </main>
+    <aside>
+      <h3>Vòng tối ưu</h3>
+      <div class="row"><span>v0</span><b>0.55</b></div>
+      <div class="row"><span>v1</span><b>0.68</b></div>
+      <div class="row"><span>v2 · tốt nhất</span><b>0.81</b></div>
+      <div class="row"><span>holdout</span><b>0.86</b></div>
+      <button class="btn">Publish</button>
+      <div class="sw"><i style="background:#eef1f4"></i><i style="background:#1f5fa8"></i><i style="background:#166b46"></i><i style="background:#8a5a00"></i></div>
+    </aside>
+  </div>
+  <p class="note"><b>Hướng B — Bảng điều khiển.</b> Số liệu lên trên cùng, bảng case là trung tâm, màu xanh dương làm điểm nhấn duy nhất; số dùng tabular-nums. Cảm giác: vận hành, giám sát — hợp QC/Manager hơn là người soạn nội dung.</p>
+</div>
+</body>
+</html>

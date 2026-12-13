@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hướng A · Hồ sơ</title>
+<style>
+  :root{--bg:#f7f8f8;--panel:#fff;--ink:#16181a;--muted:#5f6b70;--line:#dfe3e2;--accent:#14664a;--ok:#14664a;--warn:#8a5a00;--bad:#a62b22}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Segoe UI",Roboto,Arial,sans-serif}
+  .card{max-width:860px;margin:24px auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+  header b{font-size:15px;letter-spacing:-.01em}
+  .tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .body{display:grid;grid-template-columns:220px 1fr;gap:0}
+  .rail{border-right:1px solid var(--line);padding:14px}
+  .rail .item{padding:9px 10px;border-radius:8px;font-size:13px}
+  .rail .item.on{background:#eef4f1;color:var(--accent);font-weight:600}
+  .rail .meta{color:var(--muted);font-size:11px;margin-top:2px}
+  main{padding:18px 20px}
+  .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:14px}
+  .tabs span{font-size:13px;color:var(--muted);padding:8px 10px;border-bottom:2px solid transparent}
+  .tabs span.on{color:var(--ink);border-color:var(--accent);font-weight:600}
+  h1{font-size:22px;margin:0 0 4px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .field{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--muted)}
+  .field b{display:block;color:var(--ink);font-size:12px;font-weight:600;margin-bottom:4px}
+  .figures{display:flex;gap:22px;margin:16px 0 6px}
+  .fig b{display:block;font-size:28px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+  .fig span{font-size:12px;color:var(--muted)}
+  .chart{height:64px;border:1px solid var(--line);border-radius:8px;background:repeating-linear-gradient(0deg,transparent,transparent 20px,#f1f3f2 20px,#f1f3f2 21px)}
+  footer{display:flex;gap:10px;align-items:center;padding:12px 20px;border-top:1px solid var(--line);background:#fbfcfc}
+  .btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;font-size:13px}
+  .btn2{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-size:13px}
+  .sw{display:flex;gap:6px}.sw i{width:26px;height:26px;border-radius:6px;border:1px solid rgba(0,0,0,.06)}
+  .note{font-size:12px;color:var(--muted);padding:0 20px 18px}
+  .note b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="card">
+  <header><b>SkillBuilder · Hồ sơ kỹ năng</b><span class="tag">phòng ban BrSE</span></header>
+  <div class="body">
+    <aside class="rail">
+      <div class="item on">sop-onboarding<div class="meta">cập nhật 13-12 · đã cài</div></div>
+      <div class="item">review-checklist<div class="meta">chưa cài</div></div>
+      <div class="item">api-style-guide<div class="meta">chưa cài</div></div>
+    </aside>
+    <main>
+      <div class="tabs"><span class="on">Hồ sơ</span><span>Tài liệu</span><span>Đánh giá</span><span>Tiến trình</span></div>
+      <h1>sop-onboarding</h1>
+      <p class="sub">Quy trình onboarding cho team BrSE · dành cho BrSE, QC</p>
+      <div class="grid">
+        <div class="field"><b>Mô tả ngắn</b>Quy trình onboarding cho team BrSE</div>
+        <div class="field"><b>Dành cho ai</b>BrSE, QC</div>
+      </div>
+      <div class="figures">
+        <div class="fig"><b>0.81</b><span>điểm tổng</span></div>
+        <div class="fig"><b>0.90</b><span>kích hoạt đúng</span></div>
+        <div class="fig"><b>0.72</b><span>chất lượng</span></div>
+      </div>
+      <div class="chart"></div>
+    </main>
+  </div>
+  <footer><button class="btn">Chạy build</button><button class="btn2">Xem tài liệu</button><span class="sw"><i style="background:#f7f8f8"></i><i style="background:#14664a"></i><i style="background:#8a5a00"></i><i style="background:#a62b22"></i></span></footer>
+  <p class="note"><b>Hướng A — Hồ sơ.</b> Nền giấy lạnh, một sắc xanh rêu duy nhất cho trạng thái đạt; số liệu là nhân vật chính, chữ sans hệ thống, không trang trí. Cảm giác: hồ sơ lưu trữ gọn gàng, đáng tin — đúng người đọc là PM/QC.</p>
+</div>
+</body>
+</html>
