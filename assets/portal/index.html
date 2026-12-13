@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SkillBuilder Portal</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>SkillBuilder Portal</h1>
+    </div>
+    <div class="topbar-meta">
+      <span id="health" class="pill">đang kết nối…</span>
+      <button id="refresh" class="btn btn-ghost" type="button">Tải lại</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel panel-list">
+      <div class="panel-head">
+        <h2>Skill</h2>
+        <button id="new-skill" class="btn" type="button">+ Skill mới</button>
+      </div>
+      <p class="hint">Metadata nghiệp vụ: tên, mô tả, chức năng, cấu trúc, hướng dẫn sử dụng.</p>
+      <ul id="skill-list" class="skill-list"></ul>
+      <div id="skill-empty" class="empty hidden">
+        Chưa có skill nào. Bấm <b>+ Skill mới</b> để bắt đầu.
+      </div>
+    </aside>
+
+    <section class="panel panel-detail">
+      <div class="panel-head">
+        <h2 id="detail-title">Chi tiết skill</h2>
+        <span id="detail-badge" class="pill pill-muted">chưa chọn</span>
+      </div>
+
+      <form id="metadata-form" class="form" autocomplete="off">
+        <div class="grid-2">
+          <label>Tên skill (kebab-case)
+            <input id="f-name" name="name" placeholder="sop-onboarding" required>
+          </label>
+          <label>Dành cho ai
+            <input id="f-audience" name="audience" placeholder="BrSE, QC mới">
+          </label>
+        </div>
+        <label>Mô tả ngắn (≤ 500 ký tự)
+          <textarea id="f-description" name="description" rows="2" required></textarea>
+        </label>
+        <label>Chức năng (mỗi dòng một mục, tối đa 20)
+          <textarea id="f-functions" name="functions" rows="4" placeholder="Tóm tắt SOP 3 bước&#10;Sinh checklist cho QC"></textarea>
+        </label>
+        <div class="grid-2">
+          <label>Cấu trúc skill
+            <textarea id="f-structure" name="structure" rows="4" placeholder="SKILL.md · references/quy-trinh.md · scripts/…"></textarea>
+          </label>
+          <label>Hướng dẫn sử dụng
+            <textarea id="f-usage" name="usage" rows="4" placeholder="Khi nào dùng, cách gọi, ví dụ prompt…"></textarea>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button id="save" class="btn btn-primary" type="submit">Lưu metadata</button>
+          <button id="preview" class="btn" type="button">Xem trước tài liệu</button>
+          <span id="form-status" class="status"></span>
+        </div>
+      </form>
+
+      <div id="docs-preview" class="docs hidden">
+        <div class="tabs" id="docs-tabs"></div>
+        <pre id="docs-body" class="doc-body"></pre>
+      </div>
+
+      <div class="build-box">
+        <h3>Chạy build từ portal</h3>
+        <div class="grid-2">
+          <label>Nguồn (mỗi dòng một đường dẫn)
+            <textarea id="f-sources" rows="3" placeholder="./docs/sop&#10;./docs/templates"></textarea>
+          </label>
+          <div class="build-options">
+            <label class="check"><input id="f-hitl" type="checkbox" checked> Dừng để tôi duyệt bộ test</label>
+            <label class="check"><input id="f-approve" type="checkbox"> Tôi đã hiểu tác động (--yes)</label>
+            <div class="form-actions">
+              <button id="plan" class="btn" type="button">Xem kế hoạch</button>
+              <button id="build" class="btn btn-primary" type="button">Bắt đầu build</button>
+            </div>
+          </div>
+        </div>
+        <pre id="plan-output" class="doc-body hidden"></pre>
+      </div>
+    </section>
+
+    <section class="panel panel-progress">
+      <div class="panel-head">
+        <h2>Tiến trình</h2>
+        <span id="run-badge" class="pill pill-muted">chưa có run</span>
+      </div>
+      <div id="stages" class="stages"></div>
+      <div id="run-summary" class="run-summary"></div>
+      <div class="run-actions">
+        <button id="resume" class="btn" type="button" disabled>Resume</button>
+        <button id="decide-approve" class="btn" type="button" disabled>Duyệt</button>
+        <button id="publish" class="btn btn-primary" type="button" disabled>Publish</button>
+      </div>
+      <h3>Nhật ký</h3>
+      <pre id="log" class="log"></pre>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
