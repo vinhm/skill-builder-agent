@@ -16,6 +16,19 @@
     log: [],
   };
 
+  function showTab(name) {
+    for (const tab of document.querySelectorAll("[data-tab]")) {
+      tab.classList.toggle("on", tab.dataset.tab === name);
+    }
+    for (const panel of document.querySelectorAll("[data-panel]")) {
+      panel.classList.toggle("hidden", panel.dataset.panel !== name);
+    }
+  }
+
+  for (const tab of document.querySelectorAll("[data-tab]")) {
+    tab.addEventListener("click", () => showTab(tab.dataset.tab));
+  }
+
   function api(path, options = {}) {
     const headers = { ...(options.headers ?? {}) };
     if (token) headers["authorization"] = `Bearer ${token}`;
@@ -100,8 +113,12 @@
       fillForm(data.metadata);
       renderDocs();
       $("detail-title").textContent = name;
+      $("detail-sub").textContent = [data.metadata?.description, data.metadata?.audience]
+        .filter(Boolean)
+        .join(" · ") || "Hồ sơ nghiệp vụ của skill.";
       $("detail-badge").textContent = data.installed ? "đã cài trong .claude/skills" : "chưa cài";
       $("detail-badge").className = `pill ${data.installed ? "pill-ok" : "pill-muted"}`;
+      showTab("profile");
       await loadSkills();
     } catch (error) {
       toast(error.message, "bad");
@@ -124,10 +141,12 @@
     $("f-name").readOnly = false;
     fillForm({ name: "", description: "", audience: "", functions: [], structure: "", usage: "" });
     $("detail-title").textContent = "Skill mới";
+    $("detail-sub").textContent = "Điền mô tả nghiệp vụ, sau đó lưu để tạo hồ sơ.";
     $("detail-badge").textContent = "chưa lưu";
     $("detail-badge").className = "pill pill-muted";
     $("docs-preview").classList.add("hidden");
     setStatus("form-status", "");
+    showTab("profile");
   }
 
   function readForm() {
@@ -198,6 +217,7 @@
       state.current = payload.name;
       renderDocs();
       setStatus("form-status", "đã tạo bản xem trước", "ok");
+      showTab("docs");
     } catch (error) {
       setStatus("form-status", error.message, "bad");
     }
@@ -257,6 +277,7 @@
         }),
       });
       state.runId = data.runId;
+      showTab("progress");
       pushLog(`run ${data.runId} đã tạo`);
       $("run-badge").textContent = data.runId;
       $("run-badge").className = "pill pill-warn";
@@ -306,6 +327,15 @@
   }
 
   function renderRun(detail) {
+    const latest = Array.isArray(detail.evaluations) && detail.evaluations.length > 0
+      ? detail.evaluations[detail.evaluations.length - 1]
+      : null;
+    const holdout = detail.optimize?.holdoutScores?.[detail.optimize.holdoutScores.length - 1] ?? null;
+    $("m-score").textContent = latest ? latest.score.toFixed(3) : "—";
+    $("m-f1").textContent = latest ? latest.triggerF1.toFixed(3) : "—";
+    $("m-quality").textContent = latest ? latest.qualityWinRate.toFixed(3) : "—";
+    $("m-holdout").textContent = holdout ? holdout.score.toFixed(3) : "—";
+
     $("run-badge").textContent = `${detail.runId} · ${detail.state}`;
     $("stages").innerHTML = "";
     for (const stage of detail.stages) {

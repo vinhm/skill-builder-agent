@@ -219,7 +219,8 @@ describe("portal server", () => {
     const response = await fetch(url("/"));
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain("SkillBuilder Portal");
+    expect(html).toContain("SkillBuilder");
+    expect(html).toContain("Hồ sơ kỹ năng");
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
