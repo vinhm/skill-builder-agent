@@ -252,7 +252,9 @@ export type PipelineEventType =
   | "case-finished"
   | "iteration-finished"
   | "confirm-required"
-  | "paused-hitl";
+  | "paused-hitl"
+  | "interaction-recorded"
+  | "interaction-decided";
 
 /**
  * Unified progress event emitted by pipeline orchestrators and evaluation stages.
