@@ -10,6 +10,8 @@ export default tseslint.config(
       ".skillbuilder/**",
       ".kiro/**",
       ".cc-sdd-tmp/**",
+      ".thinkrail/**",
+      "assets/**",
       "docs/**",
       "*.config.*",
     ],
