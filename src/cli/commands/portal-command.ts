@@ -13,6 +13,7 @@ import {
   BaselineCacheSchema,
   EvalReportSchema,
   MetricsSchema,
+  OptimizeHistorySchema,
   type EvalReport,
   type RunState,
 } from "../../core/schemas/artifacts.js";
@@ -25,6 +26,7 @@ import {
   startPortalServer,
   type BaselineView,
   type EvaluationView,
+  type OptimizeView,
   type PortalDeps,
   type PortalHandle,
   type RunDetail,
@@ -134,6 +136,34 @@ async function collectEvaluations(
     evaluations,
     baseline:
       cache === null ? null : { modelId: cache.modelId, entries: Object.keys(cache.entries).length },
+  };
+}
+
+/** Reads the optimisation loop history for the score-per-iteration chart. */
+async function readOptimizeView(
+  stateStore: CliCommandContext["stateStore"],
+  runId: string,
+): Promise<OptimizeView | null> {
+  const history = await stateStore
+    .readArtifactJson(runId, "optimize.history.json", OptimizeHistorySchema)
+    .catch(() => null);
+  if (history === null) {
+    return null;
+  }
+  return {
+    iterations: history.iterations.map((item) => ({
+      iteration: item.iteration,
+      score: item.scoreOptimization,
+      triggerF1: item.triggerF1,
+      qualityWinRate: item.qualityWinRate,
+    })),
+    bestIteration: history.bestIteration,
+    stoppedReason: history.stoppedReason,
+    holdoutScores: history.holdoutScores.map((item) => ({
+      iteration: item.iteration,
+      score: item.score,
+      passed: item.passed,
+    })),
   };
 }
 
@@ -283,12 +313,13 @@ function buildDeps(
       if (manifest === null) {
         throw createError("VALIDATION_ERROR", `Không tìm thấy run "${runId}"`);
       }
-      const [metrics, report, interaction, docs, scoreboard] = await Promise.all([
+      const [metrics, report, interaction, docs, scoreboard, optimize] = await Promise.all([
         ctx.stateStore.readArtifactJson(runId, "metrics.json", MetricsSchema).catch(() => null),
         readReport(runId, manifest.kind),
         new InteractionStore(ctx.stateStore, runId).read(),
         readPortalDocsFromRun(ctx.stateStore, runId),
         collectEvaluations(ctx.stateStore, runId),
+        readOptimizeView(ctx.stateStore, runId),
       ]);
 
       const order = ["ingest", "design", "test-gen", "eval", "optimize", "package"];
@@ -319,6 +350,7 @@ function buildDeps(
         stages,
         evaluations: scoreboard.evaluations,
         baseline: scoreboard.baseline,
+        optimize,
       };
     },
 

@@ -73,6 +73,15 @@ const detail: RunDetail = {
     },
   ],
   baseline: { modelId: "claude-test", entries: 2 },
+  optimize: {
+    iterations: [
+      { iteration: 0, score: 0.5, triggerF1: 0.4, qualityWinRate: 0.6 },
+      { iteration: 1, score: 0.81, triggerF1: 0.9, qualityWinRate: 0.72 },
+    ],
+    bestIteration: 1,
+    stoppedReason: "passed",
+    holdoutScores: [{ iteration: 1, score: 0.81, passed: true }],
+  },
   stages: [
     { id: "ingest", status: "done" },
     { id: "design", status: "done" },

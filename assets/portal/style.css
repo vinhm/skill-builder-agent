@@ -141,6 +141,17 @@ textarea { resize: vertical; }
 .bad-mark { color: var(--bad); }
 .muted-mark { color: var(--muted); }
 
+.chart { margin-bottom: 10px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart .grid { stroke: var(--line); stroke-dasharray: 3 4; }
+.chart .axis { stroke: var(--line); }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.chart .pt { fill: var(--panel-2); stroke: var(--accent); stroke-width: 1.5; }
+.chart .best { fill: var(--ok); stroke: var(--ok); }
+.chart .holdout { fill: var(--warn); stroke: var(--warn); }
+.chart text { fill: var(--muted); font-size: 9px; }
+.chart .chart-note { fill: var(--muted); font-size: 10px; }
+
 .toast {
   position: fixed; right: 16px; bottom: 16px; max-width: 420px;
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;

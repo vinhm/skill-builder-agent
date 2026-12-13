@@ -10,6 +10,7 @@ import {
   ARTIFACT_SCHEMA_VERSION,
   BaselineCacheSchema,
   EvalReportSchema,
+  OptimizeHistorySchema,
   type EvalReport,
 } from "../../src/core/schemas/artifacts.js";
 import { SkillBuilderConfigSchema } from "../../src/core/config/schema.js";
@@ -155,6 +156,35 @@ async function seedScoredRun(): Promise<string> {
       },
     },
   });
+  await stateStore.writeArtifactJson(manifest.runId, "optimize.history.json", OptimizeHistorySchema, {
+    schema_version: ARTIFACT_SCHEMA_VERSION,
+    iterations: [
+      {
+        iteration: 0,
+        scoreOptimization: 0.55,
+        triggerF1: 0.5,
+        qualityWinRate: 0.6,
+        skillDir: "iterations/iter-00/skill",
+        diffPath: null,
+        reportPath: "iterations/iter-00/eval.report.json",
+      },
+      {
+        iteration: 1,
+        scoreOptimization: 0.81,
+        triggerF1: 0.9,
+        qualityWinRate: 0.72,
+        skillDir: "iterations/iter-01/skill",
+        diffPath: "iterations/iter-01/skill.diff",
+        reportPath: "iterations/iter-01/eval.report.json",
+      },
+    ],
+    bestIteration: 1,
+    stoppedReason: "passed",
+    holdoutEvalCount: 1,
+    holdoutScores: [
+      { iteration: 1, score: 0.81, passed: true, evaluatedAt: new Date().toISOString() },
+    ],
+  });
   await stateStore.updateManifest(manifest.runId, { state: "PASSED", currentStage: "package" });
   return manifest.runId;
 }
@@ -177,6 +207,12 @@ describe("portal scoring view", () => {
       evaluations: Array<{ source: string; score: number; cases: unknown[]; passed: boolean }>;
       baseline: { entries: number; modelId: string };
       metrics: unknown;
+      optimize: {
+        iterations: Array<{ iteration: number; score: number }>;
+        bestIteration: number;
+        stoppedReason: string;
+        holdoutScores: Array<{ iteration: number; score: number; passed: boolean }>;
+      } | null;
     };
 
     expect(detail.evaluations).toHaveLength(2);
@@ -186,6 +222,13 @@ describe("portal scoring view", () => {
     expect(detail.evaluations[1]?.cases).toHaveLength(2);
     expect(detail.evaluations[1]?.passed).toBe(true);
     expect(detail.baseline).toEqual({ entries: 1, modelId: "claude-test" });
+    expect(detail.optimize?.iterations.map((item) => item.iteration)).toEqual([0, 1]);
+    expect(detail.optimize?.iterations[1]?.score).toBeCloseTo(0.81, 5);
+    expect(detail.optimize?.bestIteration).toBe(1);
+    expect(detail.optimize?.stoppedReason).toBe("passed");
+    expect(detail.optimize?.holdoutScores).toEqual([
+      { iteration: 1, score: 0.81, passed: true },
+    ]);
   });
 });
 

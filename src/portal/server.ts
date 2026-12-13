@@ -57,6 +57,23 @@ export interface EvaluationView {
   }[];
 }
 
+/** Optimisation loop progress, read from `optimize.history.json`. */
+export interface OptimizeView {
+  readonly iterations: readonly {
+    readonly iteration: number;
+    readonly score: number;
+    readonly triggerF1: number;
+    readonly qualityWinRate: number;
+  }[];
+  readonly bestIteration: number;
+  readonly stoppedReason: string;
+  readonly holdoutScores: readonly {
+    readonly iteration: number;
+    readonly score: number;
+    readonly passed: boolean;
+  }[];
+}
+
 export interface BaselineView {
   readonly modelId: string | null;
   readonly entries: number;
@@ -73,6 +90,8 @@ export interface RunDetail extends RunSummary {
   readonly evaluations: readonly EvaluationView[];
   /** Run-scoped `baseline-cache.json` summary (no-skill arm reused by promptfoo). */
   readonly baseline: BaselineView | null;
+  /** Per-iteration optimisation scores, when the run reached the optimize stage. */
+  readonly optimize: OptimizeView | null;
 }
 
 export interface BuildRequest {

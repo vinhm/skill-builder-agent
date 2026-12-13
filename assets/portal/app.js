@@ -324,6 +324,7 @@
     ].join("");
 
     renderEvaluations(detail);
+    renderOptimizeChart(detail);
 
     const canResume = ["PAUSED_HITL", "FAILED", "BUDGET_EXCEEDED", "ABORTED"].includes(detail.state);
     $("resume").disabled = !canResume;
@@ -412,6 +413,95 @@
         ? `<div>baseline cache: <b>${baseline.entries}</b> entry (model ${escapeHtml(baseline.modelId ?? "n/a")})</div>`
         : "",
     ].join("");
+  }
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  function svgEl(name, attrs = {}) {
+    const el = document.createElementNS(SVG_NS, name);
+    for (const [key, value] of Object.entries(attrs)) {
+      el.setAttribute(key, String(value));
+    }
+    return el;
+  }
+
+  function renderOptimizeChart(detail) {
+    const container = $("optimize-chart");
+    container.innerHTML = "";
+    const optimize = detail.optimize;
+
+    if (!optimize || !Array.isArray(optimize.iterations) || optimize.iterations.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Chưa có dữ liệu vòng tối ưu (chỉ xuất hiện khi giai đoạn optimize đã chạy).";
+      container.appendChild(empty);
+      return;
+    }
+
+    const width = 620;
+    const height = 190;
+    const pad = { left: 34, right: 18, top: 16, bottom: 30 };
+    const iterations = optimize.iterations;
+    const xMax = Math.max(iterations.length - 1, 1);
+    const x = (iteration) => pad.left + (iteration / xMax) * (width - pad.left - pad.right);
+    const y = (score) => pad.top + (1 - Math.min(Math.max(score, 0), 1)) * (height - pad.top - pad.bottom);
+
+    const svg = svgEl("svg", {
+      viewBox: `0 0 ${width} ${height}`,
+      role: "img",
+      "aria-label": "Biểu đồ điểm theo vòng tối ưu",
+    });
+
+    for (const value of [0, 0.5, 1]) {
+      svg.appendChild(svgEl("line", {
+        class: "grid", x1: pad.left, y1: y(value), x2: width - pad.right, y2: y(value),
+      }));
+      const label = svgEl("text", { x: pad.left - 6, y: y(value) + 3, "text-anchor": "end" });
+      label.textContent = value.toFixed(1);
+      svg.appendChild(label);
+    }
+
+    svg.appendChild(svgEl("line", {
+      class: "axis", x1: pad.left, y1: height - pad.bottom, x2: width - pad.right, y2: height - pad.bottom,
+    }));
+
+    const points = iterations.map((item) => `${x(item.iteration)},${y(item.score)}`).join(" ");
+    svg.appendChild(svgEl("polyline", { class: "line", points }));
+
+    for (const item of iterations) {
+      const isBest = item.iteration === optimize.bestIteration;
+      svg.appendChild(svgEl("circle", {
+        class: isBest ? "pt best" : "pt",
+        cx: x(item.iteration),
+        cy: y(item.score),
+        r: isBest ? 5 : 3.5,
+      }));
+      const label = svgEl("text", {
+        x: x(item.iteration),
+        y: height - pad.bottom + 13,
+        "text-anchor": "middle",
+      });
+      label.textContent = `v${item.iteration}`;
+      svg.appendChild(label);
+    }
+
+    for (const holdout of optimize.holdoutScores) {
+      const cx = x(holdout.iteration);
+      const cy = y(holdout.score);
+      svg.appendChild(svgEl("polygon", {
+        class: "holdout",
+        points: `${cx},${cy - 6} ${cx + 6},${cy} ${cx},${cy + 6} ${cx - 6},${cy}`,
+      }));
+      const label = svgEl("text", { x: cx + 9, y: cy - 6 });
+      label.textContent = `holdout ${holdout.score.toFixed(3)}${holdout.passed ? " · đạt" : " · không đạt"}`;
+      svg.appendChild(label);
+    }
+
+    const note = svgEl("text", { class: "chart-note", x: pad.left, y: height - 4 });
+    note.textContent = `dừng: ${optimize.stoppedReason} · vòng tốt nhất: v${optimize.bestIteration} · ${iterations.length} vòng`;
+    svg.appendChild(note);
+
+    container.appendChild(svg);
   }
 
   async function resumeBuild() {
