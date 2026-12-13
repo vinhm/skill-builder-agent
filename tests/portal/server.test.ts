@@ -46,6 +46,33 @@ const detail: RunDetail = {
   report: null,
   interaction: null,
   docs: {},
+  evaluations: [
+    {
+      source: "holdout.report.json",
+      iteration: null,
+      set: "holdout",
+      score: 0.81,
+      triggerF1: 0.9,
+      triggerPrecision: 1,
+      triggerRecall: 0.8,
+      qualityWinRate: 0.72,
+      passed: true,
+      onlyGeneratedTests: false,
+      repeats: 1,
+      harnessVersion: "fake",
+      cases: [
+        {
+          caseId: "pos-1",
+          kind: "trigger-positive",
+          activated: true,
+          qualityScore: null,
+          judgeReason: null,
+          timedOut: false,
+        },
+      ],
+    },
+  ],
+  baseline: { modelId: "claude-test", entries: 2 },
   stages: [
     { id: "ingest", status: "done" },
     { id: "design", status: "done" },

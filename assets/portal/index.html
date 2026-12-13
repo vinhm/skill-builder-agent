@@ -103,6 +103,14 @@
         <button id="decide-approve" class="btn" type="button" disabled>Duyệt</button>
         <button id="publish" class="btn btn-primary" type="button" disabled>Publish</button>
       </div>
+      <h3>Chấm điểm <span class="hint-inline">promptfoo matrix + judge</span></h3>
+      <p class="hint" id="evals-note">
+        Số liệu do <code>UnifiedScorer</code> tính từ ma trận <code>promptfoo</code> và lượt chấm so cặp;
+        promptfoo không tự chấm điểm chất lượng.
+      </p>
+      <div id="evals" class="evals"></div>
+      <div id="baseline" class="run-summary"></div>
+
       <h3>Nhật ký</h3>
       <pre id="log" class="log"></pre>
     </section>

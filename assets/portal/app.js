@@ -323,6 +323,8 @@
       `<div>cập nhật: ${escapeHtml(detail.updatedAt.slice(0, 19).replace("T", " "))}</div>`,
     ].join("");
 
+    renderEvaluations(detail);
+
     const canResume = ["PAUSED_HITL", "FAILED", "BUDGET_EXCEEDED", "ABORTED"].includes(detail.state);
     $("resume").disabled = !canResume;
     $("decide-approve").disabled = state.runId === null;
@@ -332,6 +334,84 @@
       state.hitlLogged = true;
       pushLog("⏸ dừng để duyệt bộ test — thêm case trong 04-eval.suite.yaml rồi bấm Resume");
     }
+  }
+
+  function metric(value, digits = 3) {
+    return typeof value === "number" ? value.toFixed(digits) : "n/a";
+  }
+
+  function renderEvaluations(detail) {
+    const container = $("evals");
+    container.innerHTML = "";
+    const evaluations = Array.isArray(detail.evaluations) ? detail.evaluations : [];
+
+    if (evaluations.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Chưa có lượt chấm điểm nào. Điểm xuất hiện sau khi giai đoạn eval chạy xong (promptfoo matrix + judge).";
+      container.appendChild(empty);
+    }
+
+    for (const evaluation of evaluations) {
+      const card = document.createElement("div");
+      card.className = "eval-card";
+      const label = evaluation.iteration === null ? "holdout" : `vòng ${evaluation.iteration}`;
+      const passedClass = evaluation.passed ? "pill pill-ok" : "pill pill-bad";
+      card.innerHTML = `
+        <div class="eval-head">
+          <span class="eval-title">${escapeHtml(label)} · tập ${escapeHtml(evaluation.set)} · ${escapeHtml(evaluation.source)}</span>
+          <span class="${passedClass}">${evaluation.passed ? "đạt" : "không đạt"}</span>
+        </div>
+        <div class="eval-metrics">
+          <span>score <b>${metric(evaluation.score)}</b></span>
+          <span>triggerF1 <b>${metric(evaluation.triggerF1)}</b> (P ${metric(evaluation.triggerPrecision)}, R ${metric(evaluation.triggerRecall)})</span>
+          <span>quality <b>${metric(evaluation.qualityWinRate)}</b></span>
+          <span>repeats ${evaluation.repeats}</span>
+          <span>case ${evaluation.cases.length}</span>
+          ${evaluation.onlyGeneratedTests ? "<span>chỉ test tự sinh</span>" : ""}
+        </div>`;
+
+      const table = document.createElement("table");
+      table.className = "eval-table";
+      table.innerHTML = "<thead><tr><th>case</th><th>loại</th><th>kích hoạt</th><th>chất lượng</th><th>ghi chú</th></tr></thead>";
+      const body = document.createElement("tbody");
+      for (const item of evaluation.cases.slice(0, 25)) {
+        const row = document.createElement("tr");
+        const activation =
+          item.kind === "quality"
+            ? '<span class="muted-mark">—</span>'
+            : item.activated
+              ? '<span class="ok-mark">có</span>'
+              : '<span class="bad-mark">không</span>';
+        const quality = typeof item.qualityScore === "number" ? item.qualityScore.toFixed(2) : "—";
+        row.innerHTML = `
+          <td>${escapeHtml(item.caseId)}</td>
+          <td>${escapeHtml(item.kind)}</td>
+          <td>${activation}</td>
+          <td>${quality}</td>
+          <td>${escapeHtml(item.judgeReason ?? (item.timedOut ? "quá giờ" : ""))}</td>`;
+        body.appendChild(row);
+      }
+      if (evaluation.cases.length > 25) {
+        const more = document.createElement("tr");
+        more.innerHTML = `<td colspan="5" class="muted-mark">… và ${evaluation.cases.length - 25} case nữa</td>`;
+        body.appendChild(more);
+      }
+      table.appendChild(body);
+      card.appendChild(table);
+      container.appendChild(card);
+    }
+
+    const metrics = detail.metrics;
+    const baseline = detail.baseline;
+    $("baseline").innerHTML = [
+      metrics
+        ? `<div>agent calls: <b>${metrics.agentCalls}</b> · llm calls: <b>${metrics.llmCalls}</b> · tokens: ${metrics.inputTokens + metrics.outputTokens}</div>`
+        : "",
+      baseline
+        ? `<div>baseline cache: <b>${baseline.entries}</b> entry (model ${escapeHtml(baseline.modelId ?? "n/a")})</div>`
+        : "",
+    ].join("");
   }
 
   async function resumeBuild() {

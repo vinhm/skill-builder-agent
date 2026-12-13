@@ -9,7 +9,13 @@ import { InteractionStore } from "../../core/interaction/record.js";
 import type { PostRunDecision } from "../../core/interaction/types.js";
 import { generatePortalDocs, readPortalDocsFromRun } from "../../core/portal/docs.js";
 import { PortalMetadataStore, type PortalSkillMetadata } from "../../core/portal/metadata.js";
-import { MetricsSchema, EvalReportSchema, type RunState } from "../../core/schemas/artifacts.js";
+import {
+  BaselineCacheSchema,
+  EvalReportSchema,
+  MetricsSchema,
+  type EvalReport,
+  type RunState,
+} from "../../core/schemas/artifacts.js";
 import type { PipelineEvent } from "../../core/ports/interfaces.js";
 import type { CliCommandContext } from "../composition.js";
 import { publishRun } from "../commands/registry-commands.js";
@@ -17,6 +23,8 @@ import { EXIT_CODES, type ExitCode } from "../exit-codes.js";
 import { writeJson, writeLines, writeWarning } from "../commands/output.js";
 import {
   startPortalServer,
+  type BaselineView,
+  type EvaluationView,
   type PortalDeps,
   type PortalHandle,
   type RunDetail,
@@ -61,6 +69,72 @@ async function listRunIds(projectRoot: string): Promise<string[]> {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort((a, b) => b.localeCompare(a));
+}
+
+function toEvaluationView(source: string, iteration: number | null, report: EvalReport): EvaluationView {
+  return {
+    source,
+    iteration,
+    set: report.set,
+    score: report.score,
+    triggerF1: report.triggerF1,
+    triggerPrecision: report.triggerPrecision,
+    triggerRecall: report.triggerRecall,
+    qualityWinRate: report.qualityWinRate,
+    passed: report.passed,
+    onlyGeneratedTests: report.onlyGeneratedTests,
+    repeats: report.repeats,
+    harnessVersion: report.harnessVersion,
+    cases: report.cases.map((item) => ({
+      caseId: item.caseId,
+      kind: item.kind,
+      activated: item.activated,
+      qualityScore: item.qualityScore,
+      judgeReason: item.judgeReason ?? null,
+      timedOut: item.timedOut === true,
+    })),
+  };
+}
+
+/** Collects every `eval.report.json` (iterations, then holdout) plus the baseline summary. */
+async function collectEvaluations(
+  stateStore: CliCommandContext["stateStore"],
+  runId: string,
+): Promise<{ evaluations: EvaluationView[]; baseline: BaselineView | null }> {
+  const evaluations: EvaluationView[] = [];
+
+  const iterationsDir = path.join(stateStore.getRunDir(runId), "iterations");
+  const entries = await readdir(iterationsDir, { withFileTypes: true }).catch(() => []);
+  const iterationNames = entries
+    .filter((entry) => entry.isDirectory() && /^iter-\d+$/.test(entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+
+  for (const name of iterationNames) {
+    const iteration = Number(name.replace("iter-", ""));
+    const report = await stateStore
+      .readArtifactJson(runId, `iterations/${name}/eval.report.json`, EvalReportSchema)
+      .catch(() => null);
+    if (report !== null) {
+      evaluations.push(toEvaluationView(`iterations/${name}/eval.report.json`, iteration, report));
+    }
+  }
+
+  const holdout = await stateStore
+    .readArtifactJson(runId, HOLDout_REPORT, EvalReportSchema)
+    .catch(() => null);
+  if (holdout !== null) {
+    evaluations.push(toEvaluationView(HOLDout_REPORT, null, holdout));
+  }
+
+  const cache = await stateStore
+    .readArtifactJson(runId, "baseline-cache.json", BaselineCacheSchema)
+    .catch(() => null);
+  return {
+    evaluations,
+    baseline:
+      cache === null ? null : { modelId: cache.modelId, entries: Object.keys(cache.entries).length },
+  };
 }
 
 function buildDeps(
@@ -209,11 +283,12 @@ function buildDeps(
       if (manifest === null) {
         throw createError("VALIDATION_ERROR", `Không tìm thấy run "${runId}"`);
       }
-      const [metrics, report, interaction, docs] = await Promise.all([
+      const [metrics, report, interaction, docs, scoreboard] = await Promise.all([
         ctx.stateStore.readArtifactJson(runId, "metrics.json", MetricsSchema).catch(() => null),
         readReport(runId, manifest.kind),
         new InteractionStore(ctx.stateStore, runId).read(),
         readPortalDocsFromRun(ctx.stateStore, runId),
+        collectEvaluations(ctx.stateStore, runId),
       ]);
 
       const order = ["ingest", "design", "test-gen", "eval", "optimize", "package"];
@@ -242,6 +317,8 @@ function buildDeps(
         interaction,
         docs,
         stages,
+        evaluations: scoreboard.evaluations,
+        baseline: scoreboard.baseline,
       };
     },
 

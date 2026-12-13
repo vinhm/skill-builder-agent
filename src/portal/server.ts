@@ -32,6 +32,36 @@ export interface RunSummary {
   readonly score: number | null;
 }
 
+/** One scored evaluation, produced by the promptfoo matrix + pairwise judge pipeline. */
+export interface EvaluationView {
+  /** `holdout.report.json` or `iterations/iter-NN/eval.report.json`. */
+  readonly source: string;
+  readonly iteration: number | null;
+  readonly set: "optimization" | "holdout" | "all";
+  readonly score: number;
+  readonly triggerF1: number;
+  readonly triggerPrecision: number;
+  readonly triggerRecall: number;
+  readonly qualityWinRate: number;
+  readonly passed: boolean;
+  readonly onlyGeneratedTests: boolean;
+  readonly repeats: number;
+  readonly harnessVersion: string;
+  readonly cases: readonly {
+    readonly caseId: string;
+    readonly kind: "trigger-positive" | "trigger-negative" | "quality";
+    readonly activated: boolean;
+    readonly qualityScore: number | null;
+    readonly judgeReason: string | null;
+    readonly timedOut: boolean;
+  }[];
+}
+
+export interface BaselineView {
+  readonly modelId: string | null;
+  readonly entries: number;
+}
+
 export interface RunDetail extends RunSummary {
   readonly manifest: unknown;
   readonly metrics: unknown;
@@ -39,6 +69,10 @@ export interface RunDetail extends RunSummary {
   readonly interaction: unknown;
   readonly docs: Readonly<Record<string, string>>;
   readonly stages: readonly { readonly id: string; readonly status: "done" | "active" | "pending" }[];
+  /** Every scored evaluation found in the run (iterations first, holdout last). */
+  readonly evaluations: readonly EvaluationView[];
+  /** Run-scoped `baseline-cache.json` summary (no-skill arm reused by promptfoo). */
+  readonly baseline: BaselineView | null;
 }
 
 export interface BuildRequest {
