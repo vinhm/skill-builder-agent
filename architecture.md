@@ -2,13 +2,13 @@
 id: skillbuilder-architecture
 type: architecture-design
 title: "SkillBuilderAgent — Architecture"
-status: draft
+status: active
 parent: skillbuilder-goal
 ---
 
 # SkillBuilderAgent — Architecture
 
-**Trạng thái:** `draft` — dựng trong lúc import; chưa duyệt.
+**Trạng thái:** `active` — đã duyệt.
 
 ## Topology
 
@@ -38,6 +38,8 @@ Ba module theo thứ tự phụ thuộc một chiều từ trên xuống:
 | `core-and-eval` | Nền tảng hexagonal, hợp đồng/schema, trạng thái + ngân sách, secret, Phase 0 `claude -p`, eval engine + test-gen | — |
 | `build-and-mcp` | Ingest local/MCP, pipeline 6 bước, tối ưu chống overfit, đóng gói + validator | `core-and-eval` |
 | `registry-and-cli` | GitHub/GHES registry adapter, CLI đầy đủ + exit codes + dashboard | `core-and-eval`, `build-and-mcp` |
+| `interactive-gateway` | Cổng hội thoại trong Claude Code: `plan`, `--decisions`, `decide`, `interaction.json`, asset skill/agent | `build-and-mcp`, `registry-and-cli` |
+| `web-portal` | Portal local cho người phi kỹ thuật: metadata skill, tài liệu `.md` khi build, SSE tiến trình, mở từ CLI/Claude Code | `interactive-gateway`, `build-and-mcp`, `registry-and-cli` |
 
 Giao tiếp giữa `core` và `adapters` luôn đi qua các port của `core-and-eval`; hai module trên chỉ tiêu thụ, không sửa nội bộ `core-and-eval`.
 
@@ -55,5 +57,8 @@ Spec chi tiết từng module: `.kiro/specs/<feature>/design.md` (đã nhập l�
 
 ## Implementation status
 
-- `core-and-eval`: đã hiện thực một phần (xem node module).
-- `build-and-mcp`, `registry-and-cli`: chưa hiện thực (xem node module).
+- `core-and-eval`: đã hiện thực đầy đủ lõi + adapter (barrel `skillbuilder/core`, `skillbuilder/adapters` resolve sau build); Phase 0 harness có nhưng chưa chạy trên `claude` thật.
+- `build-and-mcp`: đã hiện thực đầy đủ (ingest, design, test-gen, eval, optimize, package, orchestrator, MCP slice); Phase 0 vẫn chưa chạy trên `claude` thật.
+- `registry-and-cli`: đã hiện thực đầy đủ (registry GitHub/GHES qua Git Data API, 11 lệnh CLI, dashboard TTY-guarded); chưa kiểm chứng với GitHub thật (mọi test dùng Octokit giả).
+- `interactive-gateway`: đã hiện thực đầy đủ (`plan` chỉ đọc, `--decisions`, `decide`, `interaction.json`, asset skill/agent, `agent install`); chưa chạy thử bộ skill trong Claude Code thật.
+- `web-portal`: đã hiện thực đầy đủ (metadata store, docs generator, HTTP+SSE server, SPA, lệnh `portal`, lệnh Claude Code); chưa thử với trình duyệt thật ngoài test HTTP.

@@ -3,14 +3,16 @@ depends_on: [requirements.md, research.md]
 id: core-and-eval
 type: module-design
 title: "core-and-eval — Headless core and quantitative eval engine"
-status: draft
+status: active
 parent: skillbuilder-architecture
 ---
 # Tài liệu Thiết kế Kỹ thuật: `core-and-eval`
 
 ## Implementation status (import)
 
-> **Đã hiện thực một phần.** Có sẵn: config (`schema.ts`, `loader.ts`), `errors.ts`, PRNG, `prompts/registry.ts`, artifact + LLM schemas, `scorer.ts`, `security/secret-redactor.ts` + `adapters/security/secretlint-scanner.ts`, `pipeline/state-store.ts` + `budget-tracker.ts`, `ports/interfaces.ts`, và stage `test-gen` / `eval`. **Còn thiếu:** adapter chạy `claude -p` (`process-runner`, `ClaudeCliAdapter`, `CliLlmProvider`), wiring `promptfoo`, harness Phase 0, và barrel `src/core/index.ts` / `src/adapters/index.ts` (khiến subpath `skillbuilder/core` và `skillbuilder/adapters` chưa resolve).
+> **Đã hiện thực đầy đủ.** Toàn bộ lõi (config, errors, PRNG, prompts, schemas, ports, secret-redactor, StateStore, BudgetTracker, scorer, `test-gen`, `eval`) và toàn bộ adapter (`SecretlintScanner`, `ProcessRunner`, `CleanRoomWorkspace`, `TriggerTraceParser`, `ClaudeCliAdapter`, `CliLlmProvider`, `PromptfooEvalEngine`) cùng barrel `src/core/index.ts` / `src/adapters/index.ts` đã có. `npm run build` sinh đủ 4 entry kèm `.d.ts`; `typecheck`, `lint` xanh; **182 test** (21 file) pass, độ phủ nhánh `src/core/**` 90.82%.
+>
+> Sai lệch có chủ đích so với kế hoạch tệp: test đặt tại `tests/core/**`, `tests/adapters/**`, `tests/integration/**` (không dùng `tests/unit/**` như bảng File Ownership); `test:unit` / `test:integration` trỏ đúng các cây thực tế. `scripts/phase0-verify.ts` đã có và chạy `--dry-run` thành công, **chưa chạy với `claude` thật** nên các giả định Phase 0 (nhận biết kích hoạt, cô lập cấu hình user, tên sự kiện `stream-json`) vẫn là chưa xác nhận.
 
 ## Overview
 **Purpose**: `core-and-eval` cung cấp nền tảng kiến trúc Hexagonal không giao diện (Headless Core), hệ thống cấu hình, lỗi chuẩn hóa, lưu trữ trạng thái nguyên tử, kiểm soát ngân sách tập trung, làm sạch bí mật, thực thi tiến trình an toàn, bộ điều hợp `claude -p`, kịch bản kiểm chứng Phase 0, và bộ máy đánh giá định lượng Agent Skills (`test-gen` và `eval`) cho **SkillBuilderAgent**.

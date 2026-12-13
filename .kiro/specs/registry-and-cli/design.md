@@ -3,7 +3,7 @@ depends_on: [requirements.md, research.md]
 id: registry-and-cli
 type: module-design
 title: "registry-and-cli — GitHub/GHES registry and CLI"
-status: draft
+status: active
 parent: skillbuilder-architecture
 depends-on: [core-and-eval, build-and-mcp]
 ---
@@ -11,7 +11,13 @@ depends-on: [core-and-eval, build-and-mcp]
 
 ## Implementation status (import)
 
-> **Chưa hiện thực.** Chưa có `GitHubRegistryAdapter` hay lệnh CLI thật; `src/cli/index.ts` chỉ là stub in phiên bản.
+> **Đã hiện thực đầy đủ.** Có sẵn: `GitHubAuthResolver` (`github-auth.ts`), `RegistryCacheStore`, `PrBodyFormatter`, `GitHubRegistryAdapter` (fetchIndex/publish/rollback/checkCodeowners), `ExitCodeMapper` (`cli/exit-codes.ts`), `CliImpactConfirmer`, `CliComposition` (`cli/composition.ts`), 11 lệnh CLI (`doctor`, `build`, `eval`, `resume`, `publish`, `rollback`, `list`, `inspect`, `status`, `clean`, `dashboard`), dashboard văn bản + Ink TUI (TTY-guarded), và `commander` router với `exitOverride()`.
+>
+> Sai lệch có chủ đích:
+> - `GitHubRegistryAdapter` bắt buộc tiêm `octokit` (không tự `new Octokit` trong adapter); composition root tạo client thật qua dynamic import `@octokit/rest`, test tiêm bản giả.
+> - `fetchIndex(null)` tự đọc lại cache trên đĩa để vẫn đạt mục tiêu 1 lời gọi API khi kho không đổi.
+> - `runCli` lưu/khôi phục `process.exitCode` quanh mỗi lần chạy để không rò mã thoát giữa các lần gọi trong cùng tiến trình.
+> - Test đặt tại `tests/cli/**`, `tests/adapters/registry/**`, `tests/integration/**` (không dùng `tests/unit/**`).
 
 ## Overview
 **Purpose**: `registry-and-cli` hoàn thiện lớp tích hợp kho lưu trữ GitHub / GitHub Enterprise Server (`GitHubRegistryAdapter`) và giao diện dòng lệnh `skillbuilder` (đầy đủ 11 lệnh V1, bảng mã thoát chuẩn `0`–`4`, trình xác nhận tác động tương tác và bảng điều khiển TUI Ink có bảo vệ TTY) cho **SkillBuilderAgent**.

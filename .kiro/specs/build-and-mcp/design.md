@@ -3,7 +3,7 @@ depends_on: [requirements.md, research.md]
 id: build-and-mcp
 type: module-design
 title: "build-and-mcp — Skill build, optimize, and package pipeline"
-status: draft
+status: active
 parent: skillbuilder-architecture
 depends-on: [core-and-eval]
 ---
@@ -11,7 +11,14 @@ depends-on: [core-and-eval]
 
 ## Implementation status (import)
 
-> **Chưa hiện thực.** Chưa có mã cho `LocalFileConnector`, `chunker`, `AgentMcpSource`, `SkillCreatorAuthor`, `OptimizeController`, `PipelineOrchestrator`, validator hay `SKILL_DESIGN.md`.
+> **Đã hiện thực đầy đủ.** Có sẵn: `ContextChunker`, `IngestStage`, `LocalFileConnector` (MD/code/DOCX/PDF), `AgentSkillsValidator`, `SkillDesignDocGenerator`, `PackageStage`, `DesignStage`, `OptimizeController`, `SkillCreatorAuthor`, `AgentMcpSource` (có cổng Phase 0), `PipelineOrchestrator` (`runBuild`/`runEval`/`runResume`), barrel `src/core`/`src/adapters`, cùng bộ test đơn vị và `tests/integration/build-pipeline-e2e.test.ts`.
+>
+> Sai lệch có chủ đích:
+> - `ValidateSkillOptions` có thêm `expectedName` để bỏ luật `name-matches-dir` cho thư mục container `runs/<run-id>/skill`.
+> - `snapshotDirectory`/`unifiedDirectoryDiff` đặt trong `core/utils/unified-diff.ts` để `SkillCreatorAuthor` và `OptimizeController` dùng chung một cách hiện thực.
+> - `DesignStage` tự đổi tên thư mục skill theo `frontmatter.name` do tác nhân soạn ra, để luật `name-matches-dir` thoả trước khi kiểm định.
+> - Test đặt tại `tests/core/**`, `tests/adapters/**`, `tests/integration/**` (không dùng `tests/unit/**`); `test:unit`/`test:integration` trỏ đúng cây thực tế.
+> - `AgentMcpSource`/`SkillCreatorAuthor` nhánh bản ghim mới kiểm chứng bằng runner giả: Phase 0 chưa chạy trên `claude` thật.
 
 ## Overview
 **Purpose**: `build-and-mcp` hiện thực trọn vẹn luồng tạo, tối ưu chống overfit và đóng gói Agent Skill chuẩn `agentskills.io` (3-level Progressive Disclosure) trên nền tảng lõi của `core-and-eval`, cùng lát cắt tích hợp nguồn ngoài qua Claude MCP (`AgentMcpSource`) có cổng kiểm chứng Phase 0.

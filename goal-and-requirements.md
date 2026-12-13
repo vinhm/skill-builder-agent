@@ -2,12 +2,12 @@
 id: skillbuilder-goal
 type: goal-and-requirements
 title: "SkillBuilderAgent — Goal & Requirements"
-status: draft
+status: active
 ---
 
 # SkillBuilderAgent — Goal & Requirements
 
-**Trạng thái:** `draft` — được dựng trong lúc import codebase, chép lại từ các spec đã duyệt trong `.kiro/` (`.kiro/steering/roadmap.md` + `.kiro/specs/*/brief.md`); chưa được duyệt lại ở dạng pi spec-graph.
+**Trạng thái:** `active` — đã duyệt; chép lại từ các spec đã duyệt trong `.kiro/` (`.kiro/steering/roadmap.md` + `.kiro/specs/*/brief.md`).
 
 ## Goal
 
@@ -34,13 +34,15 @@ Nhóm kỹ thuật — Developer (Dev), QC/QA Engineer, Bridge Software Engineer
 - **Tối ưu chống overfit** — vòng lặp sửa skill có giới hạn (điều kiện dừng, trần ngân sách), tách tập `optimization` / `holdout` (holdout chỉ chấm một lần trên vòng tốt nhất).
 - **Đóng gói chuẩn `agentskills.io`** — xuất `.claude/skills/<name>/`, kiểm định, sinh `SKILL_DESIGN.md` tất định bằng mã.
 - **Phân phối qua PR** — `publish` / `rollback` / `list` / `inspect` / `dashboard` trên kho GitHub/GHES, layout `skills/<name>/skill.manifest.json` không có index toàn cục.
-- **CLI nhất quán** — `doctor`, `eval`, `build`, `resume`, `publish`, `rollback`, `list`, `inspect`, `status`, `clean`, `dashboard`; mã thoát chuẩn `0`–`4`.
+- **CLI nhất quán** — `doctor`, `eval`, `build`, `resume`, `publish`, `rollback`, `list`, `inspect`, `status`, `clean`, `dashboard`, cùng `plan`/`decide`/`agent install`; mã thoát chuẩn `0`–`4`.
+- **Cổng tương tác** — bộ skill + subagent dùng trực tiếp trong Claude Code chủ trì hội thoại: xem kế hoạch (`plan --json`), chốt quyết định (`--decisions`), duyệt giữa chừng và hậu kiểm (`decide`), lưu vết trong `interaction.json`.
+- **Portal web local** — `skillbuilder portal` mở giao diện cho PM/Comtor/Manager: quản lý metadata skill (tên, mô tả, chức năng, cấu trúc, hướng dẫn sử dụng), xem trước bộ tài liệu `USAGE/FUNCTIONS/STRUCTURE.md` sinh khi build, chạy và theo dõi tiến trình sáu giai đoạn theo thời gian thực; mở được từ CLI hoặc lệnh `/skillbuilder-portal` trong Claude Code.
 
 > **Hiện trạng hiện thực:** mới có nền tảng `core-and-eval` (một phần) và hai feature còn lại chưa có mã — xem `architecture.md` và từng node module.
 
 ## Non-Goals
 
-- Web UI / portal cho người dùng phi kỹ thuật (PM, Comtor, Manager).
+- Portal đa người dùng / triển khai server dùng chung: portal hiện là công cụ local (loopback + token), chưa có đăng nhập SSO hay multi-tenant.
 - Tự xây framework eval hay package manager mới (giữ `promptfoo` và `git`/`gh skill`).
 - Nhúng SDK/OAuth của Confluence, Notion, Backlog vào lõi (mọi tương tác qua MCP/CLI local).
 - Chế độ vòng lặp tối ưu không giới hạn.
